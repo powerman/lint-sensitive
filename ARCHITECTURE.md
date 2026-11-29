@@ -1,39 +1,39 @@
 # Architecture
 
-This document describes how the analyzers decide what to report
+This document describes how the analyzer decides what to report
 and why the code is shaped the way it is.
 User-facing behaviour (flags, supported libraries, how to fix a finding) is in the [README](README.md).
 
 ## Code map
 
-| Path                                 | Responsibility                                                                          |
-| ------------------------------------ | --------------------------------------------------------------------------------------- |
-| `main.go`                            | The `lint-sensitive` binary: `multichecker` over `analyzer.NewFlagAnalyzers`.           |
-| `plugin/`                            | The golangci-lint module plugin: `.golangci.yml` settings to `analyzer.Config`.         |
-| `analyzer/analyzer.go`               | `Config`, `New`, the data about known libraries, and the split of `Config` by analyzer. |
-| `analyzer/flags.go`                  | `NewFlagAnalyzers`: the `-sensitive.*` flags and how they reach the analyzers.          |
-| `internal/vibecode/matcher.go`       | `Matcher` (matching configured types) and `Checker` (per-pass state).                   |
-| `internal/vibecode/skip.go`          | `Skip`: diagnostics in test and generated files.                                        |
-| `internal/vibecode/methods.go`       | Method-set queries: does a type have `Format`, `String`, `GoString`, `Marshal*`.        |
-| `internal/vibecode/classify.go`      | `TypeClass`: what protects one safe type; structural and opaque checks.                 |
-| `internal/vibecode/walk.go`          | The walk: does `fmt` reach the content of a safe type from a given field.               |
-| `internal/vibecode/verb.go`          | `Verb` and `LeaksAsArg`: which methods and pointers fmt uses for a verb.                |
-| `internal/vibecode/levelcheck/`      | The optional reliability levels (`-sensitive.require-*`), part of `sensitivefields`.    |
-| `internal/vibecode/sensitivefields/` | The `sensitivefields` analyzer: runs the walk for every struct field (opt-in).          |
-| `internal/vibecode/sensitiveprint/`  | The `sensitiveprint` analyzer: builtin `print`/`println`.                               |
-| `internal/vibecode/sensitivefmt/`    | The `sensitivefmt` analyzer: finds print calls and the verb of each argument.           |
-| `internal/vibecode/fmtparse/`        | `Parse`: operations of a format string, a port of `doPrintf` of the fmt package.        |
-| `internal/vibecode/vibetest/`        | Test support: fake known-library data and the shared `testdata/` of the analyzers.      |
+| Path                                 | Responsibility                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------ |
+| `main.go`                            | The `lint-sensitive` binary: `singlechecker` over `analyzer.NewFromFlags`.           |
+| `plugin/`                            | The golangci-lint module plugin: `.golangci.yml` settings to `analyzer.Config`.      |
+| `analyzer/analyzer.go`               | `Config`, its constructors, the data about known libraries, and the split by checks. |
+| `analyzer/flags.go`                  | The flags of the analyzer, bound to the fields of `Config`.                          |
+| `internal/vibecode/matcher.go`       | `Matcher` (matching configured types) and `Checker` (per-pass state).                |
+| `internal/vibecode/skip.go`          | `Skip`: diagnostics in test and generated files.                                     |
+| `internal/vibecode/methods.go`       | Method-set queries: does a type have `Format`, `String`, `GoString`, `Marshal*`.     |
+| `internal/vibecode/classify.go`      | `TypeClass`: what protects one safe type; structural and opaque checks.              |
+| `internal/vibecode/walk.go`          | The walk: does `fmt` reach the content of a safe type from a given field.            |
+| `internal/vibecode/verb.go`          | `Verb` and `LeaksAsArg`: which methods and pointers fmt uses for a verb.             |
+| `internal/vibecode/levelcheck/`      | The optional reliability levels (`-require-*`), part of `sensitivefields`.           |
+| `internal/vibecode/sensitivefields/` | The `sensitivefields` check: runs the walk for every struct field (opt-in).          |
+| `internal/vibecode/sensitiveprint/`  | The `sensitiveprint` check: builtin `print`/`println`.                               |
+| `internal/vibecode/sensitivefmt/`    | The `sensitivefmt` check: finds print calls and the verb of each argument.           |
+| `internal/vibecode/fmtparse/`        | `Parse`: operations of a format string, a port of `doPrintf` of the fmt package.     |
+| `internal/vibecode/vibetest/`        | Test support: fake known-library data and the shared `testdata/` of the checks.      |
 
-The analyzers and `levelcheck` depend on the core, `internal/vibecode`, and never on each other.
-Each analyzer has its own tests, which run it with a `Config` of its own.
+The checks and `levelcheck` depend on the core, `internal/vibecode`, and never on each other.
+Each check has its own tests, which run it with a `Config` of its own.
 They share the `testdata/` of `internal/vibecode`,
 because the test packages use the same fake types.
 The tests of `analyzer` run the whole chain from `Config` and flags.
 
 ## Protection model
 
-The linter knows a set of safe types for secrets (configured via `-sensitive.types`).
+The linter knows a set of safe types for secrets (configured via `-types`).
 Safe types can protect secrets through a combination of mechanisms:
 
 - Storing the secret in an unexported field.
@@ -222,7 +222,7 @@ and whether the type is structurally safe or opaque.
 
 ## Reliability levels
 
-The `-sensitive.require-*` flags make `sensitivefields` also check every configured safe type
+The `-require-*` flags make `sensitivefields` also check every configured safe type
 used in the analyzed package against the selected surfaces
 (JSON, text marshaling, `Format`, `GoString`, `String`).
 The diagnostic is reported at the use site within the analyzed package,
@@ -260,21 +260,27 @@ lives in an external package.
 - The `analyzer` package owns the configuration and the data about known libraries
   (default types, revealing methods, public fields).
   It parses `Config`
-  and gives every analyzer its own part of it, in the format that analyzer needs:
+  and gives every check its own part of it, in the format that check needs:
   `sensitivefields.Config`, `sensitiveprint.Config`, `sensitivefmt.Config`.
   The packages in `internal/vibecode` know nothing about `analyzer.Config`.
-- Each analyzer is created with a pointer to its `Config` and reads it when it runs.
-  `New(Config)` builds the configurations at once and returns an error if `Config` is invalid.
-- `NewFlagAnalyzers` cannot do that:
-  the driver (`multichecker`, `go vet`)
-  needs the analyzers to register their flags before it parses them.
-  So the extra analyzer `sensitive` registers the `-sensitive.*` flags,
-  and when it first runs, after parsing, fills the configurations the other analyzers point to.
-  The others require it, so an invalid `Config` fails their runs as a failed prerequisite.
-- Each call of `NewFlagAnalyzers` returns an independent set, so the flags are not shared between calls.
+- All checks share one configuration, so they run in one analyzer `sensitive`,
+  like the checks of most golangci-lint linters:
+  separate analyzers would each need their own flags
+  or an extra analyzer which shares the configuration.
+- `New` takes the final `Config`, so it resolves it and builds the configurations of the checks at once,
+  and its analyzer has no flags.
+  The golangci-lint plugin and other library users need nothing else.
+- `NewFromFlags` binds the flags of its analyzer to the fields of a zero `Config`.
+  The driver (`singlechecker`, `multichecker`, `go vet`)
+  sets them after `NewFromFlags` but before the first pass,
+  so the `Config` is resolved and the configurations of the checks are built
+  when the analyzer first runs.
+  An error of `Config.Resolve` is then returned by every pass,
+  so the flags of the lists validate their values too:
+  an invalid value is a usage error and not a failure of every package.
 - The configuration is shared between passes, so it holds no per-pass state.
   The set of generated files, for example, is computed once per pass by `Skip.NewShouldCheck`.
-- A `Checker` is the per-pass state of `sensitivefields`.
+- A `Checker` is the per-pass state of a check.
   Its caches are keyed by type identity, which is exact only within one pass,
   so a `Checker` must not outlive its pass.
   A process-wide cache would keep the types of every pass alive in long-running drivers
@@ -282,14 +288,14 @@ lives in an external package.
   and a string key cannot tell apart local types of different functions which share a name.
 - The declaration check of `sensitivefields` (the walk for every struct field) is off by default:
   it reports latent paths which nothing prints, and golangci-lint does not accept detectors.
-  `-sensitive.detect-fields` (`Config.DetectFields`) turns it on;
-  the `-sensitive.require-*` levels do not depend on it.
-- With `-sensitive.debug` the classification of each safe type is printed to stderr once.
+  `-detect-fields` (`Config.DetectFields`) turns it on;
+  the `-require-*` levels do not depend on it.
+- With `-debug-types` the classification of each safe type is printed to stderr once.
   The key is the whole line, which includes the type arguments,
   so instances of one generic type with different classification are all printed,
   while the same type seen in several packages is printed only once.
   The configuration is built once, so all packages share one set of printed lines.
-- The golangci-lint plugin has no skip-tests, skip-generated and debug settings:
+- The golangci-lint plugin has no skip-tests, skip-generated and debug-types settings:
   golangci-lint excludes tests and generated files with `linters.exclusions`,
   and writing to stderr does not fit it.
   The settings keys match the flags of the binary,

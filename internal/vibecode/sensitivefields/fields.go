@@ -1,6 +1,6 @@
-// Package sensitivefields implements the sensitivefields analyzer:
-// struct fields through which fmt can print a safe type's secret,
-// and the reliability levels of the configured safe types.
+// Package sensitivefields implements the check of struct fields
+// through which fmt can print a safe type's secret,
+// and of the reliability levels of the configured safe types.
 package sensitivefields
 
 import (
@@ -17,12 +17,12 @@ import (
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
 )
 
-// Config configures the analyzer.
+// Config configures the check.
 type Config struct {
 	Matcher vibecode.Matcher
 	Skip    vibecode.Skip
 
-	// DetectFields makes the analyzer report struct fields
+	// DetectFields makes the check report struct fields
 	// where an unexported field or a non-Formatter pointer on the path
 	// would let fmt print a safe type's secret with some verb,
 	// even if no such print exists.
@@ -31,20 +31,6 @@ type Config struct {
 
 	// Levels are the required reliability levels of the safe types.
 	Levels levelcheck.Config
-}
-
-// New creates the analyzer with the given dependencies.
-// The analyzer reads cfg when it runs, so cfg may be filled after New (e.g. by flags).
-func New(requires []*analysis.Analyzer, cfg *Config) *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name: "sensitivefields",
-		Doc: "check the required reliability levels of safe types and, when enabled, " +
-			"detect struct fields through which fmt can print the content of a sensitive value",
-		Requires: requires,
-		Run: func(pass *analysis.Pass) (any, error) {
-			return runFields(pass, *cfg)
-		},
-	}
 }
 
 // formatDiagnostic builds the diagnostic message for a field that leaks
@@ -118,8 +104,8 @@ func detectFields(
 	}
 }
 
-// runFields runs the analyzer on one pass.
-func runFields(pass *analysis.Pass, cfg Config) (any, error) {
+// Run runs the check on one pass, which must have the result of [inspect.Analyzer].
+func Run(pass *analysis.Pass, cfg Config) {
 	inspectResult := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 
 	c := vibecode.NewChecker(cfg.Matcher)
@@ -129,7 +115,4 @@ func runFields(pass *analysis.Pass, cfg Config) (any, error) {
 		detectFields(c, pass, inspectResult, shouldCheck)
 	}
 	levelcheck.Run(c, pass, cfg.Levels, shouldCheck)
-
-	//nolint:nilnil // Returning nil, nil is standard for go/analysis analyzers.
-	return nil, nil
 }

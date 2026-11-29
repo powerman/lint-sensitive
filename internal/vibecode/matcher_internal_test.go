@@ -505,7 +505,7 @@ func TestIsStructurallySafe(t *testing.T) {
 	}
 }
 
-// TestDebugFlag verifies that -sensitive.debug outputs classification details
+// TestDebugFlag verifies that -debug-types outputs classification details
 // when enabled and produces no output when disabled.
 func TestDebugFlag(t *testing.T) {
 	t.Parallel()
@@ -531,7 +531,7 @@ func TestDebugFlag(t *testing.T) {
 	// Verify classification output appears when debug flag is enabled.
 	var bufTrue bytes.Buffer
 	log.SetOutput(&bufTrue)
-	cTrue := NewChecker(NewMatcher(Config{Debug: true, Types: []PackageType{{Pkg: "example.com/secret", Name: "Secret"}}}))
+	cTrue := NewChecker(NewMatcher(Config{DebugTypes: true, Types: []PackageType{{Pkg: "example.com/secret", Name: "Secret"}}}))
 	cTrue.Classify(named)
 	log.SetOutput(os.Stderr)
 
@@ -558,7 +558,7 @@ func TestDebugFlag(t *testing.T) {
 	// Verify no output appears when debug flag is disabled.
 	var bufFalse bytes.Buffer
 	log.SetOutput(&bufFalse)
-	cFalse := NewChecker(NewMatcher(Config{Debug: false, Types: []PackageType{{Pkg: "example.com/secret", Name: "Secret"}}}))
+	cFalse := NewChecker(NewMatcher(Config{DebugTypes: false, Types: []PackageType{{Pkg: "example.com/secret", Name: "Secret"}}}))
 	cFalse.Classify(named)
 	log.SetOutput(os.Stderr)
 
@@ -614,7 +614,7 @@ func TestDebugDedup(t *testing.T) {
 	// Collect debug output from two classify calls with different *types.Named.
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
-	c := NewChecker(NewMatcher(Config{Debug: true, Types: []PackageType{{Pkg: "example.com/testdedup", Name: "MyType"}}}))
+	c := NewChecker(NewMatcher(Config{DebugTypes: true, Types: []PackageType{{Pkg: "example.com/testdedup", Name: "MyType"}}}))
 
 	tc1 := c.Classify(named)
 	tc2 := c.Classify(namedOther)
@@ -671,7 +671,7 @@ func TestDebugDedupInstances(t *testing.T) {
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
-	c := NewChecker(NewMatcher(Config{Debug: true, Types: []PackageType{{Pkg: "example.com/testgeneric", Name: "H"}}}))
+	c := NewChecker(NewMatcher(Config{DebugTypes: true, Types: []PackageType{{Pkg: "example.com/testgeneric", Name: "H"}}}))
 
 	c.Classify(strInst.(*types.Named))
 	c.Classify(structInst.(*types.Named))

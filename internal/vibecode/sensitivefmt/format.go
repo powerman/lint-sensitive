@@ -1,5 +1,5 @@
-// Package sensitivefmt implements the sensitivefmt analyzer:
-// calls of print functions which print the content of a sensitive value.
+// Package sensitivefmt implements the check of calls of print functions
+// which print the content of a sensitive value.
 package sensitivefmt
 
 import (
@@ -7,7 +7,6 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
-	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -20,23 +19,10 @@ import (
 	"github.com/powerman/lint-sensitive/internal/vibecode/fmtparse"
 )
 
-// Config configures the analyzer.
+// Config configures the check.
 type Config struct {
 	Matcher vibecode.Matcher
 	Skip    vibecode.Skip
-}
-
-// New creates the analyzer with the given dependencies.
-// The analyzer reads cfg when it runs, so cfg may be filled after New (e.g. by flags).
-func New(requires []*analysis.Analyzer, cfg *Config) *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name:     "sensitivefmt",
-		Doc:      "detect calls of print functions which print the content of a sensitive value",
-		Requires: append(slices.Clone(requires), printf.Analyzer),
-		Run: func(pass *analysis.Pass) (any, error) {
-			return runFormat(pass, *cfg)
-		},
-	}
 }
 
 // printedArg is an argument of a call together with the verb fmt prints it with.
@@ -47,8 +33,9 @@ type printedArg struct {
 	verb vibecode.Verb
 }
 
-// runFormat runs the analyzer on one pass.
-func runFormat(pass *analysis.Pass, cfg Config) (any, error) {
+// Run runs the check on one pass,
+// which must have the results of [inspect.Analyzer] and [printf.Analyzer].
+func Run(pass *analysis.Pass, cfg Config) {
 	inspectResult := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 	printfResult := pass.ResultOf[printf.Analyzer].(*printf.Result)
 
@@ -65,9 +52,6 @@ func runFormat(pass *analysis.Pass, cfg Config) (any, error) {
 			}
 		}
 	}
-
-	//nolint:nilnil // Returning nil, nil is standard for go/analysis analyzers.
-	return nil, nil
 }
 
 // checkPrinted reports the argument if fmt prints the content of a safe type through it.

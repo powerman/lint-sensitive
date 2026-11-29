@@ -4,7 +4,7 @@
 //
 // Run the linter over this directory:
 //
-//	lint-sensitive -sensitive.types=github.com/powerman/lint-sensitive/example.Secret ./...
+//	lint-sensitive -types=github.com/powerman/lint-sensitive/example.Secret ./...
 package main
 
 import (

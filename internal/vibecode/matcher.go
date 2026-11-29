@@ -1,7 +1,7 @@
-// Package vibecode is the core shared by the analyzers:
+// Package vibecode is the core shared by the checks:
 // the matching of sensitive types,
 // the classification of a safe type, and the walk of fmt over a type.
-// The analyzers themselves are in the subpackages.
+// The checks themselves are in the subpackages.
 // The package knows nothing about the configuration of the linter:
 // it is given the already parsed data, see [Config].
 package vibecode
@@ -62,8 +62,23 @@ type Config struct {
 	// so they fail every surface they serve.
 	Revealing map[string][]string
 
-	// When Debug is true, a Checker prints the classification of each sensitive type to stderr.
-	Debug bool
+	// When DebugTypes is true,
+	// a Checker prints the classification of each sensitive type to stderr.
+	DebugTypes bool
+}
+
+// AddSensitive adds each entry to Packages or Types.
+// An entry is an import path (every exported type of the package)
+// or "import/path.TypeName" (only that type), see [ParseTypeEntry].
+func (c *Config) AddSensitive(entries ...string) {
+	for _, e := range entries {
+		pkg, name, ok := ParseTypeEntry(e)
+		if ok {
+			c.Types = append(c.Types, PackageType{Pkg: pkg, Name: name})
+		} else {
+			c.Packages = append(c.Packages, e)
+		}
+	}
 }
 
 // Matcher matches the configured sensitive types.
@@ -79,7 +94,7 @@ type Matcher struct {
 	debugPrinted *sync.Map
 }
 
-// Checker is the per-pass state of the analyzers which classify safe types.
+// Checker is the per-pass state of the checks which classify safe types.
 // A Checker must not outlive its pass, see ARCHITECTURE.md ("Lifecycle and configuration").
 type Checker struct {
 	Matcher
@@ -98,7 +113,7 @@ func NewMatcher(cfg Config) Matcher {
 		types:        make(map[PackageType]bool, len(cfg.Types)),
 		public:       cfg.Public,
 		revealing:    cfg.Revealing,
-		debug:        cfg.Debug,
+		debug:        cfg.DebugTypes,
 		debugPrinted: new(sync.Map),
 	}
 	for _, p := range cfg.Packages {

@@ -115,14 +115,14 @@ fmt.Printf("%s", Session{Creds: &Credentials{Token: "s3cr3t"}})
 
 The linter reports the `fmt` call which prints such a value,
 naming the factor that disables redaction so the fix is obvious
-(see the [`sensitivefmt`](#analyzers) analyzer):
+(see the [checks](#checks)):
 
 ```text
 server.go:9:14: sensitive value of type main.Server printed with %v exposes
                 the secret of safe type sensitive.String through an unexported field "cfg"
 ```
 
-With [`-sensitive.detect-fields`](#detecting-fields-which-can-leak)
+With [`-detect-fields`](#detecting-fields-which-can-leak)
 it also reports every field on such a path, even when nothing prints it.
 
 ### The builtin `print`/`println` channel
@@ -148,7 +148,7 @@ so you can watch the failures and the findings side by side:
 ```bash
 cd example
 go run . # observe the leaked secrets on stdout
-lint-sensitive -sensitive.types=github.com/powerman/lint-sensitive/example.Secret .
+lint-sensitive -types=github.com/powerman/lint-sensitive/example.Secret .
 ```
 
 ## What the linter can and cannot guarantee
@@ -201,37 +201,37 @@ By default, types from several sensitive-value libraries are recognized:
 `github.com/rsjethani/secret/v2.Text` and `/v3.Text`,
 `github.com/shoenig/go-conceal.Text` and `.Bytes`,
 and `github.com/rbranson/camo.Secret`.
-If you use other libraries or project-specific types, extend via the `-sensitive.types` flag:
+If you use other libraries or project-specific types, extend via the `-types` flag:
 
 ```bash
-lint-sensitive -sensitive.types=github.com/example/secret ./...
+lint-sensitive -types=github.com/example/secret ./...
 ```
 
 To restrict a package to a specific named type, use `.TypeName` suffix:
 
 ```bash
-lint-sensitive -sensitive.types=github.com/myorg/internal.Secret ./...
+lint-sensitive -types=github.com/myorg/internal.Secret ./...
 ```
 
 Multiple types are comma-separated:
 
 ```bash
-lint-sensitive -sensitive.types=pkg.A,pkg.B ./...
+lint-sensitive -types=pkg.A,pkg.B ./...
 ```
 
-To disable the built-in default type list, add `-sensitive.no-default-types`:
+To disable the built-in default type list, add `-no-default-types`:
 
 ```bash
-lint-sensitive -sensitive.no-default-types -sensitive.types=my/custom.Type ./...
+lint-sensitive -no-default-types -types=my/custom.Type ./...
 ```
 
 A configured type may have a field which never holds the secret,
 e.g. an ID next to a structurally protected secret.
-Declare it as `import/path.TypeName.FieldName` with `-sensitive.public`
-(comma-separated, only for types matched by `-sensitive.types`):
+Declare it as `import/path.TypeName.FieldName` with `-public`
+(comma-separated, only for types matched by `-types`):
 
 ```bash
-lint-sensitive -sensitive.public=example.com/app.Credential.ID ./...
+lint-sensitive -public=example.com/app.Credential.ID ./...
 ```
 
 The linter then ignores this field when it judges the type's protection.
@@ -241,17 +241,17 @@ a wrongly declared field hides real leaks of that type.
 Some files produce findings that cannot or should not be fixed:
 
 - **Test files** (`_test.go`) often hold fake fixtures that aren't real secrets.
-  Use `-sensitive.skip-tests` to suppress diagnostics in test files:
+  Use `-skip-tests` to suppress diagnostics in test files:
 
   ```bash
-  lint-sensitive -sensitive.skip-tests ./...
+  lint-sensitive -skip-tests ./...
   ```
 
 - **Generated files** (files with a `// Code generated ... DO NOT EDIT.` header)
-  cannot carry structural fixes. Use `-sensitive.skip-generated` to skip them:
+  cannot carry structural fixes. Use `-skip-generated` to skip them:
 
   ```bash
-  lint-sensitive -sensitive.skip-generated ./...
+  lint-sensitive -skip-generated ./...
   ```
 
 ### golangci-lint
@@ -287,7 +287,7 @@ linters:
           require-marshal-json: true
 ```
 
-The settings match the flags without the `-sensitive.` prefix,
+The settings match the flags,
 but `types` and `public` are YAML lists instead of comma-separated strings.
 There are no `skip-tests` and `skip-generated` settings:
 use `linters.exclusions` of golangci-lint instead.
@@ -295,33 +295,34 @@ use `linters.exclusions` of golangci-lint instead.
 ### The `analyzer` package
 
 The linter logic lives in `github.com/powerman/lint-sensitive/analyzer`.
-Use `New(Config)` for library integration:
+Use `New(Config)` for library integration,
+or `NewFromFlags()` for a driver which sets the flags, like a `multichecker`:
 
 ```go
 package main
 
 import "github.com/powerman/lint-sensitive/analyzer"
 
-analyzers, err := analyzer.New(analyzer.Config{
+a, err := analyzer.New(analyzer.Config{
     Types:        []string{"my/project.Internal"},
     PublicFields: []string{"my/project.Internal.ID"},
 })
 ```
 
-## Analyzers
+## Checks
 
-Three analyzers are registered in the `lint-sensitive` binary:
+The `sensitive` analyzer runs three checks:
 
-| Name              | Description                                                                                                                                                                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sensitivefmt`    | Detects calls of print functions (`fmt.*`, `log.*`, `testing.T.*` and their wrappers) which print the content of a sensitive value, with the verb the format string gives to the argument.                                                                                           |
-| `sensitivefields` | Checks that safe types provide the interfaces required by the optional `-sensitive.require-*` flags. With `-sensitive.detect-fields` also detects struct fields (exported AND unexported) where an unexported field or a pointer on the path could disable redaction of a safe type. |
-| `sensitiveprint`  | Detects calls to builtin `print`/`println` whose arguments contain sensitive values.                                                                                                                                                                                                 |
+| Check         | Description                                                                                                                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Print calls   | Detects calls of print functions (`fmt.*`, `log.*`, `testing.T.*` and their wrappers) which print the content of a sensitive value, with the verb the format string gives to the argument.                                                                       |
+| Struct fields | Checks that safe types provide the interfaces required by the optional `-require-*` flags. With `-detect-fields` also detects struct fields (exported AND unexported) where an unexported field or a pointer on the path could disable redaction of a safe type. |
+| Builtin print | Detects calls to builtin `print`/`println` whose arguments contain sensitive values.                                                                                                                                                                             |
 
 ## Detecting fields which can leak
 
 By default the linter reports only what the program prints,
-and `sensitivefmt` checks only what it can see in the call.
+and the check of print calls sees only what is in the call.
 It does not check:
 
 - an argument of an interface type, because its dynamic type is unknown;
@@ -331,12 +332,12 @@ It does not check:
   which format with `%v`/`%+v`;
 - library types which their users will print.
 
-`-sensitive.detect-fields` covers these cases:
+`-detect-fields` covers these cases:
 it also reports every struct field whose path to a safe type could leak with some verb,
 even when no such print exists:
 
 ```bash
-lint-sensitive -sensitive.detect-fields ./...
+lint-sensitive -detect-fields ./...
 ```
 
 It is off by default because it is a detector rather than a linter:
@@ -354,7 +355,7 @@ even though the secret leaks on the very first log line or API response.
 
 **Recommended: make your expectations explicit.**
 Decide which surfaces your secrets must survive (JSON, all `fmt` verbs, `%v`, …)
-and turn on the matching `-sensitive.require-*` flags.
+and turn on the matching `-require-*` flags.
 Instead of hoping every "safe" type is safe enough,
 you state the requirement once and the linter reports any type that falls short.
 
@@ -384,13 +385,13 @@ A single other field (`int`, `string`, `any`, a pointer to a struct, etc.)
 makes the whole type unprotected, because `fmt` prints that field as is.
 
 Both definitions ignore public fields
-(declared with `-sensitive.public` or built in for supported libraries).
+(declared with `-public` or built in for supported libraries).
 A method which the linter knows to output the secret,
 like `MarshalText` of `go-conceal.Text`, never counts as a safeguard.
 
 ### Existing library support
 
-The table below shows which protection surfaces (`-sensitive.require-*`)
+The table below shows which protection surfaces (`-require-*`)
 each type in the existing libraries provides (as of 2026-11-24).
 
 | Safe type                           | JSON | Text | fmt | `%#v` | `%v`/`%s` | Structural |
@@ -412,17 +413,17 @@ each type in the existing libraries provides (as of 2026-11-24).
 Diagnostics are OFF by default; enable each surface independently:
 
 ```text
--sensitive.require-marshal-json
--sensitive.require-marshal-text
--sensitive.require-format
--sensitive.require-gostring
--sensitive.require-string
+-require-marshal-json
+-require-marshal-text
+-require-format
+-require-gostring
+-require-string
 ```
 
 Example:
 
 ```bash
-lint-sensitive -sensitive.require-format ./...
+lint-sensitive -require-format ./...
 ```
 
 When a safe type does not provide the required level of protection,
@@ -474,9 +475,9 @@ type config struct {
 
 ### When neither option applies
 
-- **Generated files** that cannot be edited: use `-sensitive.skip-generated`.
+- **Generated files** that cannot be edited: use `-skip-generated`.
 - **Test fixtures** that hold fake data rather than real secrets:
-  use `-sensitive.skip-tests`.
+  use `-skip-tests`.
 
 ## Related tools
 

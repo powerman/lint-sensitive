@@ -14,7 +14,7 @@ func init() { //nolint:gochecknoinits // The golangci-lint module plugin system 
 
 // Settings are the plugin settings in .golangci.yml.
 // Their keys match the flags of the lint-sensitive binary,
-// except for the lists and the missing skip-tests, skip-generated and debug settings,
+// except for the lists and the missing skip-tests, skip-generated and debug-types settings,
 // see ARCHITECTURE.md ("Lifecycle and configuration").
 //
 //nolint:tagliatelle // The keys follow the kebab-case convention of golangci-lint settings.
@@ -31,17 +31,25 @@ type Settings struct {
 }
 
 type plugin struct {
-	cfg analyzer.Config
+	analyzer *analysis.Analyzer
 }
 
 // New builds the plugin from its .golangci.yml settings.
-// An unknown setting is an error.
+// An unknown or invalid setting is an error.
 func New(settings any) (register.LinterPlugin, error) {
 	s, err := register.DecodeSettings[Settings](settings)
 	if err != nil {
 		return nil, err
 	}
-	return &plugin{cfg: analyzer.Config{
+	a, err := analyzer.New(s.config())
+	if err != nil {
+		return nil, err
+	}
+	return &plugin{analyzer: a}, nil
+}
+
+func (s Settings) config() analyzer.Config {
+	return analyzer.Config{
 		Types:              s.Types,
 		NoDefaultTypes:     s.NoDefaultTypes,
 		PublicFields:       s.Public,
@@ -51,11 +59,11 @@ func New(settings any) (register.LinterPlugin, error) {
 		RequireFormat:      s.RequireFormat,
 		RequireGoString:    s.RequireGoString,
 		RequireString:      s.RequireString,
-	}}, nil
+	}
 }
 
 func (p *plugin) BuildAnalyzers() ([]*analysis.Analyzer, error) {
-	return analyzer.New(p.cfg)
+	return []*analysis.Analyzer{p.analyzer}, nil
 }
 
 func (*plugin) GetLoadMode() string {

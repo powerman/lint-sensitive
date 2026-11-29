@@ -1,4 +1,4 @@
-// Package levelcheck checks the optional reliability levels (-sensitive.require-*)
+// Package levelcheck checks the optional reliability levels (-require-*)
 // of the configured safe types used in the analyzed package.
 package levelcheck
 

@@ -1,6 +1,6 @@
-// Package analyzer provides analyzers for detecting sensitive value leaks
-// through Go's fmt reflection and builtin print/println,
-// and for optionally checking that safe types implement the interfaces needed to stay redacted
+// Package analyzer provides the sensitive analyzer,
+// which detects sensitive value leaks through Go's fmt reflection and builtin print/println,
+// and optionally checks that safe types implement the interfaces needed to stay redacted
 // in JSON, text marshaling and fmt output.
 //
 // By default, sensitive types are those defined in github.com/powerman/sensitive,
@@ -17,9 +17,11 @@ import (
 	"go/token"
 	"maps"
 	"slices"
+	"sync"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/inspect"
+	"golang.org/x/tools/go/analysis/passes/printf"
 
 	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
@@ -57,7 +59,7 @@ var publicFields = map[string][]string{ // Const.
 	"github.com/rbranson/camo.Secret": {"hash"},
 }
 
-// Config controls which packages' named types are considered sensitive.
+// Config configures the analyzer.
 type Config struct {
 	// Types lists sensitive types.
 	// Each entry is either an import path (every named type in the package is sensitive)
@@ -72,8 +74,7 @@ type Config struct {
 	// as "import/path.TypeName.FieldName".
 	// They are ignored when deciding whether the type is structurally protected
 	// or an opaque struct, like the built-in entries for known types.
-	// A malformed entry makes [New] return an error.
-	// Analyzers of [NewFlagAnalyzers] report it instead, as a failure of the sensitive analyzer.
+	// A malformed entry is an error of [Config.Resolve].
 	PublicFields []string
 
 	// SkipTests, when true, suppresses diagnostics in _test.go files.
@@ -83,7 +84,7 @@ type Config struct {
 	// (those containing the standard "// Code generated ... DO NOT EDIT." header).
 	SkipGenerated bool
 
-	// DetectFields, when true, makes the fields analyzer report struct fields
+	// DetectFields, when true, reports struct fields
 	// where an unexported field or a non-Formatter pointer on the path
 	// would let fmt print a safe type's secret with some verb,
 	// even if no such print exists.
@@ -116,39 +117,93 @@ type Config struct {
 	// and are not structurally protected.
 	RequireString bool
 
-	// When Debug is true, the analyzer prints diagnostic output to stderr
+	// When DebugTypes is true, the analyzer prints diagnostic output to stderr
 	// showing the classification of each sensitive type.
-	Debug bool
+	DebugTypes bool
 }
 
-// New returns analyzers configured by cfg.
+// Clone returns a deep copy of c.
+func (c Config) Clone() Config {
+	c.Types = slices.Clone(c.Types)
+	c.PublicFields = slices.Clone(c.PublicFields)
+	return c
+}
+
+// Resolve returns a validated deep copy of c.
+// It is idempotent.
+func (c Config) Resolve() (Config, error) {
+	c = c.Clone()
+	return c, validatePublicFields(c.PublicFields)
+}
+
+// New returns the analyzer configured by cfg.
 // The error reports an invalid cfg.
-func New(cfg Config) ([]*analysis.Analyzer, error) {
+// The analyzer has no flags: a driver which sets them needs [NewFromFlags].
+func New(cfg Config) (*analysis.Analyzer, error) {
 	c, err := newConfigs(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return newAnalyzers([]*analysis.Analyzer{inspect.Analyzer}, &c), nil
+	a := newAnalyzer()
+	a.Run = func(pass *analysis.Pass) (any, error) {
+		c.run(pass)
+		return nil, nil //nolint:nilnil // The analyzer has no result.
+	}
+	return a, nil
 }
 
-// configs are the parts of Config which the analyzers need, in their own formats.
+// NewFromFlags returns the analyzer configured by its flags,
+// for a driver which sets them: singlechecker, multichecker or go vet.
+// The configuration is resolved when the analyzer first runs,
+// and later changes of the flags do not affect it.
+// A flag rejects a malformed value,
+// and any other error of [Config.Resolve] is returned by every pass.
+func NewFromFlags() *analysis.Analyzer {
+	var cfg Config
+	a := newAnalyzer()
+	registerFlags(&a.Flags, &cfg)
+	build := sync.OnceValues(func() (configs, error) { return newConfigs(cfg) })
+	a.Run = func(pass *analysis.Pass) (any, error) {
+		c, err := build()
+		if err != nil {
+			return nil, err
+		}
+		c.run(pass)
+		return nil, nil //nolint:nilnil // The analyzer has no result.
+	}
+	return a
+}
+
+// newAnalyzer returns the analyzer without Run.
+func newAnalyzer() *analysis.Analyzer {
+	return &analysis.Analyzer{
+		Name: "sensitive",
+		Doc: "detect sensitive values printed by fmt or builtin print/println, " +
+			"and optionally check the protection of safe types",
+		Requires: []*analysis.Analyzer{inspect.Analyzer, printf.Analyzer},
+	}
+}
+
+// configs are the parts of Config which the checks need, in their own formats.
 type configs struct {
 	fields sensitivefields.Config
 	prints sensitiveprint.Config
 	format sensitivefmt.Config
 }
 
-// newAnalyzers creates the analyzers which read their configuration from c when they run.
-func newAnalyzers(requires []*analysis.Analyzer, c *configs) []*analysis.Analyzer {
-	return []*analysis.Analyzer{
-		sensitivefields.New(requires, &c.fields),
-		sensitiveprint.New(requires, &c.prints),
-		sensitivefmt.New(requires, &c.format),
-	}
+// run runs the checks on one pass.
+func (c configs) run(pass *analysis.Pass) {
+	sensitivefields.Run(pass, c.fields)
+	sensitiveprint.Run(pass, c.prints)
+	sensitivefmt.Run(pass, c.format)
 }
 
-// newConfigs splits cfg between the analyzers.
+// newConfigs resolves cfg and splits it between the checks.
 func newConfigs(cfg Config) (configs, error) {
+	cfg, err := cfg.Resolve()
+	if err != nil {
+		return configs{}, err
+	}
 	vcfg, err := newVibecodeConfig(cfg)
 	if err != nil {
 		return configs{}, err
@@ -178,32 +233,21 @@ func newConfigs(cfg Config) (configs, error) {
 // The error reports a malformed entry of cfg.PublicFields.
 func newVibecodeConfig(cfg Config) (vibecode.Config, error) {
 	vcfg := vibecode.Config{
-		Public:    make(map[string][]string, len(publicFields)+len(cfg.PublicFields)),
-		Revealing: maps.Clone(revealingMethods),
-		Debug:     cfg.Debug,
-	}
-	add := func(entry string) {
-		if pkg, name, ok := vibecode.ParseTypeEntry(entry); ok {
-			vcfg.Types = append(vcfg.Types, vibecode.PackageType{Pkg: pkg, Name: name})
-		} else {
-			vcfg.Packages = append(vcfg.Packages, entry)
-		}
+		Public:     make(map[string][]string, len(publicFields)+len(cfg.PublicFields)),
+		Revealing:  maps.Clone(revealingMethods),
+		DebugTypes: cfg.DebugTypes,
 	}
 	if !cfg.NoDefaultTypes {
-		for _, e := range defaultTypes {
-			add(e)
-		}
+		vcfg.AddSensitive(defaultTypes...)
 	}
-	for _, e := range cfg.Types {
-		add(e)
-	}
+	vcfg.AddSensitive(cfg.Types...)
 	for k, names := range publicFields {
 		vcfg.Public[k] = slices.Clone(names)
 	}
 	for _, e := range cfg.PublicFields {
 		key, field, err := parsePublicField(e)
 		if err != nil {
-			return vibecode.Config{}, fmt.Errorf("invalid -sensitive.public entry %q: %w", e, err)
+			return vibecode.Config{}, err
 		}
 		vcfg.Public[key] = append(vcfg.Public[key], field)
 	}
@@ -212,15 +256,26 @@ func newVibecodeConfig(cfg Config) (vibecode.Config, error) {
 
 var errBadPublicField = errors.New("want import/path.TypeName.FieldName with an exported TypeName")
 
+// validatePublicFields returns the error of the first malformed entry.
+func validatePublicFields(entries []string) error {
+	for _, e := range entries {
+		_, _, err := parsePublicField(e)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // parsePublicField splits "import/path.TypeName.FieldName"
 // into the key of the type (as returned by [vibecode.QualifiedName]) and the field name.
 func parsePublicField(entry string) (typeKey, field string, err error) {
 	typeKey, field, ok := vibecode.CutLast(entry)
 	if !ok || !token.IsIdentifier(field) {
-		return "", "", errBadPublicField
+		return "", "", fmt.Errorf("invalid public field %q: %w", entry, errBadPublicField)
 	}
 	if _, _, valid := vibecode.ParseTypeEntry(typeKey); !valid {
-		return "", "", errBadPublicField
+		return "", "", fmt.Errorf("invalid public field %q: %w", entry, errBadPublicField)
 	}
 	return typeKey, field, nil
 }

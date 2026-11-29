@@ -8,7 +8,6 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
-	"golang.org/x/tools/go/analysis/passes/inspect"
 
 	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
@@ -36,7 +35,7 @@ func run(
 	t.Helper()
 
 	cfg.Matcher = vibetest.Matcher(types...)
-	a := sensitivefields.New([]*analysis.Analyzer{inspect.Analyzer}, &cfg)
+	a := vibetest.Analyzer(func(pass *analysis.Pass) { sensitivefields.Run(pass, cfg) })
 	return analysistest.Run(t, vibetest.TestData(t), a, pkg)
 }
 

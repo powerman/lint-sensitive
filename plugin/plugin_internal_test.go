@@ -1,71 +1,56 @@
 package plugin
 
 import (
-	"maps"
 	"reflect"
-	"slices"
 	"testing"
+
+	"github.com/golangci/plugin-module-register/register"
 
 	"github.com/powerman/lint-sensitive/analyzer"
 )
 
-// TestNewMapsEverySetting verifies that each setting reaches exactly its own analyzer.Config field.
-// It fails when New swaps two fields, forgets a new setting,
-// or analyzer.Config gets a field which is neither exposed nor listed as not exposed.
-func TestNewMapsEverySetting(t *testing.T) {
+// TestSettingsConfig verifies that every setting reaches its own Config field.
+// It fails when config swaps two fields or forgets a new setting.
+func TestSettingsConfig(t *testing.T) {
 	t.Parallel()
 
-	configField := map[string]string{
-		"types":                "Types",
-		"public":               "PublicFields",
-		"no-default-types":     "NoDefaultTypes",
-		"detect-fields":        "DetectFields",
-		"require-marshal-json": "RequireMarshalJSON",
-		"require-marshal-text": "RequireMarshalText",
-		"require-format":       "RequireFormat",
-		"require-gostring":     "RequireGoString",
-		"require-string":       "RequireString",
+	tests := []struct {
+		key   string
+		value any
+		want  analyzer.Config
+	}{
+		{"types", []any{"example.com/a.T"}, analyzer.Config{Types: []string{"example.com/a.T"}}},
+		{"public", []any{"example.com/a.T.F"}, analyzer.Config{PublicFields: []string{"example.com/a.T.F"}}},
+		{"no-default-types", true, analyzer.Config{NoDefaultTypes: true}},
+		{"detect-fields", true, analyzer.Config{DetectFields: true}},
+		{"require-marshal-json", true, analyzer.Config{RequireMarshalJSON: true}},
+		{"require-marshal-text", true, analyzer.Config{RequireMarshalText: true}},
+		{"require-format", true, analyzer.Config{RequireFormat: true}},
+		{"require-gostring", true, analyzer.Config{RequireGoString: true}},
+		{"require-string", true, analyzer.Config{RequireString: true}},
 	}
-	notExposed := []string{"SkipTests", "SkipGenerated", "Debug"}
 
-	seen := make(map[string]bool)
+	covered := make(map[string]bool)
+	for _, tc := range tests {
+		covered[tc.key] = true
+		t.Run(tc.key, func(t *testing.T) {
+			t.Parallel()
+
+			s, err := register.DecodeSettings[Settings](map[string]any{tc.key: tc.value})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := s.config()
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("config() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+
 	for field := range reflect.TypeFor[Settings]().Fields() {
 		key := field.Tag.Get("json")
-		want, ok := configField[key]
-		if !ok {
-			t.Errorf("setting %q has no expected analyzer.Config field", key)
-			continue
-		}
-		seen[key] = true
-
-		var value any = true
-		if field.Type.Kind() == reflect.Slice {
-			value = []any{"example.com/a.T"}
-		}
-		lp, err := New(map[string]any{key: value})
-		if err != nil {
-			t.Fatalf("New(%s) error = %v", key, err)
-		}
-		p, ok := lp.(*plugin)
-		if !ok {
-			t.Fatalf("New(%s) = %T, want *plugin", key, lp)
-		}
-		for f, v := range reflect.ValueOf(p.cfg).Fields() {
-			if set := !v.IsZero(); set != (f.Name == want) {
-				t.Errorf("setting %q: Config.%s set = %v, want %v", key, f.Name, set, f.Name == want)
-			}
-		}
-	}
-	for key := range configField {
-		if !seen[key] {
-			t.Errorf("setting %q is not in Settings", key)
-		}
-	}
-
-	exposed := slices.Collect(maps.Values(configField))
-	for f := range reflect.TypeFor[analyzer.Config]().Fields() {
-		if !slices.Contains(exposed, f.Name) && !slices.Contains(notExposed, f.Name) {
-			t.Errorf("analyzer.Config.%s is neither a setting nor listed as not exposed", f.Name)
+		if !covered[key] {
+			t.Errorf("setting %q is not covered by TestSettingsConfig", key)
 		}
 	}
 }

@@ -190,7 +190,7 @@ type DefinedPtr *PtrRecv
 func NewDefinedPtr() DefinedPtr { return NewPtrRecv() }
 
 // Credential has a public ID next to a structurally protected secret.
-// The linter cannot tell that ID is public without -sensitive.public.
+// The linter cannot tell that ID is public without -public.
 type Credential struct {
 	ID     string
 	secret **string

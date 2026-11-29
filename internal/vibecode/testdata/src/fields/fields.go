@@ -442,7 +442,7 @@ type ptrConcealBytesUnexported struct {
 }
 
 // T itself has no fmt methods: there is no protection to disable,
-// -sensitive.require-* reports it.
+// -require-* reports it.
 type valueConcealUnexported struct {
 	x fakeconceal.Text
 }
@@ -505,7 +505,7 @@ type camoUnexported struct {
 
 // Unlisted keeps its hash field in the check, so it is not structurally protected,
 // but it has no fmt methods either:
-// there is nothing to disable, -sensitive.require-* reports it.
+// there is nothing to disable, -require-* reports it.
 type camoUnlistedUnexported struct {
 	x fakecamo.Unlisted
 }

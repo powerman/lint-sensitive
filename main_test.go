@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestFlagsExposeSensitiveTypes(t *testing.T) {
+func TestFlagsExposeTypes(t *testing.T) {
 	t.Parallel()
 
 	binary := buildBinary(t)
@@ -22,15 +22,34 @@ func TestFlagsExposeSensitiveTypes(t *testing.T) {
 		t.Fatalf("binary -flags: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(string(out), "sensitive.types") {
-		t.Fatalf("-flags JSON does not contain sensitive.types\nGot:\n%s", out)
+	if !strings.Contains(string(out), `"Name": "types"`) {
+		t.Fatalf("-flags JSON does not contain types\nGot:\n%s", out)
+	}
+}
+
+// TestInvalidFlag verifies that a malformed -public is a usage error reported once,
+// not a failure of every package.
+func TestInvalidFlag(t *testing.T) {
+	t.Parallel()
+
+	binary := buildBinary(t)
+
+	cmd := exec.CommandContext(t.Context(), binary, "-public=example.com/a.T", ".")
+	cmd.Dir = filepath.Join(repoRoot(t), "example")
+	out, err := cmd.CombinedOutput()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 {
+		t.Fatalf("binary -public=example.com/a.T: %v, want exit code 2\n%s", err, out)
+	}
+	if n := strings.Count(string(out), `invalid public field "example.com/a.T"`); n != 1 {
+		t.Errorf("the error is reported %d times, want 1\n%s", n, out)
 	}
 }
 
 func TestExampleEndToEnd(t *testing.T) {
 	t.Parallel()
 
-	// sensitivefields reports 7 diagnostics, but only with -sensitive.detect-fields:
+	// The fields check reports 7 diagnostics, but only with -detect-fields:
 	//   - 5 sensitive fields in leakDemo (unexported field leak)
 	//   - 1 in innerStruct (reached via exported pointer dereference)
 	//   - 1 for the exported pointer itself (non-Formatter pointer to compound)
@@ -44,11 +63,11 @@ func TestExampleEndToEnd(t *testing.T) {
 	}
 	// The rest is reported by default.
 	checks := []diagCheck{
-		// sensitiveprint: 4 diagnostics (2 print + 2 println).
+		// The builtin print check: 4 diagnostics (2 print + 2 println).
 		// Use trailing space to distinguish "print " from "println".
 		{fragment: `sensitive value passed to builtin print `, want: 2},
 		{fragment: `sensitive value passed to builtin println`, want: 2},
-		// sensitivefmt: 1 diagnostic (the fmt.Println of leakDemo).
+		// The fmt check: 1 diagnostic (the fmt.Println of leakDemo).
 		{fragment: `sensitive value of type main.leakDemo printed with %v exposes`, want: 1},
 	}
 
@@ -58,7 +77,7 @@ func TestExampleEndToEnd(t *testing.T) {
 	})
 	t.Run("detect-fields", func(t *testing.T) {
 		t.Parallel()
-		runExample(t, append(slices.Clone(checks), fieldChecks...), nil, "-sensitive.detect-fields")
+		runExample(t, append(slices.Clone(checks), fieldChecks...), nil, "-detect-fields")
 	})
 }
 
@@ -84,7 +103,7 @@ func runExample(t *testing.T, checks, absent []diagCheck, flags ...string) {
 	binary := buildBinary(t)
 	exampleDir := filepath.Join(repoRoot(t), "example")
 
-	args := append([]string{"-sensitive.types=github.com/powerman/lint-sensitive/example.Secret"}, flags...)
+	args := append([]string{"-types=github.com/powerman/lint-sensitive/example.Secret"}, flags...)
 	cmd := exec.CommandContext(t.Context(), binary, append(args, ".")...)
 	cmd.Dir = exampleDir
 	cmd.Env = os.Environ()
@@ -128,10 +147,10 @@ func runExample(t *testing.T, checks, absent []diagCheck, flags ...string) {
 	}
 }
 
-// TestReliabilityFlagsEndToEnd verifies that -sensitive.require-* flags
+// TestReliabilityFlagsEndToEnd verifies that -require-* flags
 // parsed by the real binary produce their diagnostics.
 // The example types satisfy the GoString and String levels,
-// so -sensitive.require-gostring and -sensitive.require-string are covered
+// so -require-gostring and -require-string are covered
 // only by analyzer.TestRunFlag.
 func TestReliabilityFlagsEndToEnd(t *testing.T) {
 	t.Parallel()
@@ -151,14 +170,14 @@ func TestReliabilityFlagsEndToEnd(t *testing.T) {
 			t.Parallel()
 
 			cmd := exec.CommandContext(t.Context(), binary,
-				"-sensitive.types=github.com/powerman/lint-sensitive/example.Secret",
-				"-sensitive."+tc.flag,
+				"-types=github.com/powerman/lint-sensitive/example.Secret",
+				"-"+tc.flag,
 				".",
 			)
 			cmd.Dir = exampleDir
 			out, _ := cmd.CombinedOutput()
 			if !strings.Contains(string(out), tc.want) {
-				t.Errorf("-sensitive.%s: output does not contain %q\n%s", tc.flag, tc.want, out)
+				t.Errorf("-%s: output does not contain %q\n%s", tc.flag, tc.want, out)
 			}
 		})
 	}

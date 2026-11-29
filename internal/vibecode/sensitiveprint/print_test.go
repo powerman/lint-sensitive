@@ -5,7 +5,6 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
-	"golang.org/x/tools/go/analysis/passes/inspect"
 
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitiveprint"
 	"github.com/powerman/lint-sensitive/internal/vibecode/vibetest"
@@ -18,6 +17,6 @@ func TestAnalyzer(t *testing.T) {
 		"fakesensitive", "fakeplayground", "fakelogfusc", "fakesecrecy.Secret",
 		"fakeconceal.Text", "fakeconceal.Bytes", "fakecamo",
 	)}
-	a := sensitiveprint.New([]*analysis.Analyzer{inspect.Analyzer}, &cfg)
+	a := vibetest.Analyzer(func(pass *analysis.Pass) { sensitiveprint.Run(pass, cfg) })
 	analysistest.Run(t, vibetest.TestData(t), a, "printcheck")
 }

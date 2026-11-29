@@ -1,5 +1,5 @@
-// Package sensitiveprint implements the sensitiveprint analyzer:
-// builtin print/println with a sensitive argument.
+// Package sensitiveprint implements the check of builtin print/println
+// with a sensitive argument.
 package sensitiveprint
 
 import (
@@ -14,27 +14,14 @@ import (
 	"github.com/powerman/lint-sensitive/internal/vibecode"
 )
 
-// Config configures the analyzer.
+// Config configures the check.
 type Config struct {
 	Matcher vibecode.Matcher
 	Skip    vibecode.Skip
 }
 
-// New creates the analyzer with the given dependencies.
-// The analyzer reads cfg when it runs, so cfg may be filled after New (e.g. by flags).
-func New(requires []*analysis.Analyzer, cfg *Config) *analysis.Analyzer {
-	return &analysis.Analyzer{
-		Name:     "sensitiveprint",
-		Doc:      "detect builtin print/println calls with basic-kind sensitive arguments",
-		Requires: requires,
-		Run: func(pass *analysis.Pass) (any, error) {
-			return runPrint(pass, *cfg)
-		},
-	}
-}
-
-// runPrint runs the analyzer on one pass.
-func runPrint(pass *analysis.Pass, cfg Config) (any, error) {
+// Run runs the check on one pass, which must have the result of [inspect.Analyzer].
+func Run(pass *analysis.Pass, cfg Config) {
 	inspectResult := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 	shouldCheck := cfg.Skip.NewShouldCheck(pass)
 
@@ -53,9 +40,6 @@ func runPrint(pass *analysis.Pass, cfg Config) (any, error) {
 				name)
 		}
 	}
-
-	//nolint:nilnil // Returning nil, nil is standard for go/analysis analyzers.
-	return nil, nil
 }
 
 // printBuiltin returns the name of the builtin print or println which call calls,

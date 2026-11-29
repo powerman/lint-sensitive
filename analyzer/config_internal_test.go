@@ -64,11 +64,11 @@ func sameSet[T comparable](a, b []T) bool {
 	return len(a) == len(b) && !slices.ContainsFunc(a, func(x T) bool { return !slices.Contains(b, x) })
 }
 
-func TestVibecodeConfigDebug(t *testing.T) {
+func TestVibecodeConfigDebugTypes(t *testing.T) {
 	t.Parallel()
 
-	if !mustVibecodeConfig(t, Config{Debug: true}).Debug {
-		t.Error("Debug did not reach vibecode.Config")
+	if !mustVibecodeConfig(t, Config{DebugTypes: true}).DebugTypes {
+		t.Error("DebugTypes did not reach vibecode.Config")
 	}
 }
 

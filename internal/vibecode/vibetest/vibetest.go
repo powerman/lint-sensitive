@@ -1,4 +1,4 @@
-// Package vibetest has the test support shared by the tests of the analyzers:
+// Package vibetest has the test support shared by the tests of the checks:
 // the fake types of testdata and the data about them.
 package vibetest
 
@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/passes/inspect"
+	"golang.org/x/tools/go/analysis/passes/printf"
 
 	"github.com/powerman/lint-sensitive/internal/vibecode"
 )
@@ -39,7 +43,7 @@ func cloneLists(m map[string][]string) map[string][]string {
 }
 
 // TestData returns the directory of the test packages (testdata/src of internal/vibecode),
-// which all the analyzers share, because they use the same fake types.
+// which all the checks share, because they use the same fake types.
 // It must be called from a test of a direct subpackage of internal/vibecode.
 func TestData(tb testing.TB) string {
 	tb.Helper()
@@ -51,17 +55,24 @@ func TestData(tb testing.TB) string {
 	return dir
 }
 
+// Analyzer returns an analyzer which runs only the given check,
+// with the prerequisites which the checks need.
+func Analyzer(run func(*analysis.Pass)) *analysis.Analyzer {
+	return &analysis.Analyzer{
+		Name:     "vibetest",
+		Doc:      "run one check",
+		Requires: []*analysis.Analyzer{inspect.Analyzer, printf.Analyzer},
+		Run: func(pass *analysis.Pass) (any, error) {
+			run(pass)
+			return nil, nil
+		},
+	}
+}
+
 // Matcher returns the matcher of the fake types with the fake data about them.
-// An entry is an import path (every exported type of the package)
-// or "import/path.TypeName" (only that type).
+// The entries are those of [vibecode.Config.AddSensitive].
 func Matcher(entries ...string) vibecode.Matcher {
 	cfg := vibecode.Config{Public: Public(), Revealing: Revealing()}
-	for _, e := range entries {
-		if pkg, name, ok := vibecode.ParseTypeEntry(e); ok {
-			cfg.Types = append(cfg.Types, vibecode.PackageType{Pkg: pkg, Name: name})
-		} else {
-			cfg.Packages = append(cfg.Packages, e)
-		}
-	}
+	cfg.AddSensitive(entries...)
 	return vibecode.NewMatcher(cfg)
 }

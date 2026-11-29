@@ -5,7 +5,6 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
-	"golang.org/x/tools/go/analysis/passes/inspect"
 
 	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivefmt"
@@ -21,7 +20,7 @@ func run(t *testing.T, skip vibecode.Skip, pkg string) {
 		Matcher: vibetest.Matcher("fakesensitive.String", "fakeconceal.Text", "fakestringer"),
 		Skip:    skip,
 	}
-	a := sensitivefmt.New([]*analysis.Analyzer{inspect.Analyzer}, &cfg)
+	a := vibetest.Analyzer(func(pass *analysis.Pass) { sensitivefmt.Run(pass, cfg) })
 	analysistest.Run(t, vibetest.TestData(t), a, pkg)
 }
 

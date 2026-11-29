@@ -2,7 +2,6 @@ package analyzer_test
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -31,65 +30,49 @@ const testTypes = "fakesensitive,fakeplayground,fakelogfusc,fakesecrecy.Secret,f
 // fmtTypes are the safe types of the sensitivefmt tests.
 const fmtTypes = "fakesensitive.String,fakeconceal.Text,fakestringer"
 
-// flagAnalyzer returns the analyzer with the given name from a fresh analyzer.NewFlagAnalyzers()
-// whose -sensitive.types flag is set to testTypes and -sensitive.detect-fields is enabled.
-func flagAnalyzer(t *testing.T, name string) *analysis.Analyzer {
+// flagAnalyzer returns the analyzer of analyzer.NewFromFlags with the given flags set.
+func flagAnalyzer(t *testing.T, flags map[string]string) *analysis.Analyzer {
 	t.Helper()
 
-	return flagAnalyzerTypes(t, name, testTypes)
-}
-
-// flagAnalyzerTypes is like flagAnalyzer with the given -sensitive.types.
-func flagAnalyzerTypes(t *testing.T, name, types string) *analysis.Analyzer {
-	t.Helper()
-
-	analyzers := analyzer.NewFlagAnalyzers()
-	for flag, value := range map[string]string{"types": types, "detect-fields": "true"} {
-		err := analyzers[0].Flags.Set(flag, value)
+	a := analyzer.NewFromFlags()
+	for flag, value := range flags {
+		err := a.Flags.Set(flag, value)
 		if err != nil {
 			t.Fatalf("set -%s flag: %v", flag, err)
 		}
 	}
-	i := slices.IndexFunc(analyzers, func(a *analysis.Analyzer) bool { return a.Name == name })
-	if i < 0 {
-		t.Fatalf("%s not found in NewFlagAnalyzers() result", name)
-	}
-	return analyzers[i]
+	return a
 }
 
 func TestFieldsAnalyzer(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, testData(t), flagAnalyzer(t, "sensitivefields"), "fields")
+	analysistest.Run(t, testData(t), flagAnalyzer(t, map[string]string{"types": testTypes, "detect-fields": "true"}), "fields")
 }
 
 func TestPrintAnalyzer(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, testData(t), flagAnalyzer(t, "sensitiveprint"), "printcheck")
+	analysistest.Run(t, testData(t), flagAnalyzer(t, map[string]string{"types": testTypes}), "printcheck")
 }
 
-// runNew runs the analyzer with the given name from analyzer.New(cfg) on the testdata package pkg.
-func runNew(t *testing.T, cfg analyzer.Config, name, pkg string) {
+// runNew runs the analyzer of analyzer.New(cfg) on the testdata package pkg.
+func runNew(t *testing.T, cfg analyzer.Config, pkg string) {
 	t.Helper()
 
-	analyzers, err := analyzer.New(cfg)
+	a, err := analyzer.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(analyzers, func(a *analysis.Analyzer) bool { return a.Name == name })
-	if i < 0 {
-		t.Fatalf("%s not found in New() result", name)
-	}
-	analysistest.Run(t, testData(t), analyzers[i], pkg)
+	analysistest.Run(t, testData(t), a, pkg)
 }
 
 func TestNewFieldsAnalyzer(t *testing.T) {
 	t.Parallel()
-	runNew(t, analyzer.Config{Types: strings.Split(testTypes, ","), DetectFields: true}, "sensitivefields", "fields")
+	runNew(t, analyzer.Config{Types: strings.Split(testTypes, ","), DetectFields: true}, "fields")
 }
 
 func TestNewPrintAnalyzer(t *testing.T) {
 	t.Parallel()
-	runNew(t, analyzer.Config{Types: strings.Split(testTypes, ",")}, "sensitiveprint", "printcheck")
+	runNew(t, analyzer.Config{Types: strings.Split(testTypes, ",")}, "printcheck")
 }
 
 // TestPublicFieldsConfig verifies that a field declared public
@@ -105,13 +88,13 @@ func TestPublicFieldsConfig(t *testing.T) {
 	}
 	t.Run("not declared", func(t *testing.T) {
 		t.Parallel()
-		runNew(t, cfg, "sensitivefields", "public_off")
+		runNew(t, cfg, "public_off")
 	})
 	t.Run("declared", func(t *testing.T) {
 		t.Parallel()
 		cfg := cfg
 		cfg.PublicFields = []string{"fakesensitive.Credential.ID"}
-		runNew(t, cfg, "sensitivefields", "public_on")
+		runNew(t, cfg, "public_on")
 	})
 }
 
@@ -120,17 +103,32 @@ func TestInvalidPublicFields(t *testing.T) {
 	t.Parallel()
 
 	_, err := analyzer.New(analyzer.Config{PublicFields: []string{"fakesensitive.Credential"}})
-	if err == nil || !strings.Contains(err.Error(), `invalid -sensitive.public entry "fakesensitive.Credential"`) {
-		t.Errorf("New() error = %v, want invalid -sensitive.public entry", err)
+	if err == nil || !strings.Contains(err.Error(), `invalid public field "fakesensitive.Credential"`) {
+		t.Errorf("New() error = %v, want invalid public field", err)
+	}
+}
+
+// TestConfigResolve verifies that Resolve returns a deep copy.
+func TestConfigResolve(t *testing.T) {
+	t.Parallel()
+
+	cfg := analyzer.Config{Types: []string{"a/b"}, PublicFields: []string{"a/b.T.F"}}
+	got, err := cfg.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Types[0], cfg.PublicFields[0] = "c/d", "c/d.T.F"
+	if got.Types[0] != "a/b" || got.PublicFields[0] != "a/b.T.F" {
+		t.Errorf("Resolve() result shares the slices of Config: %+v", got)
 	}
 }
 
 func TestFormatAnalyzer(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, testData(t), flagAnalyzerTypes(t, "sensitivefmt", fmtTypes), "fmtcall")
+	analysistest.Run(t, testData(t), flagAnalyzer(t, map[string]string{"types": fmtTypes}), "fmtcall")
 }
 
 func TestNewFormatAnalyzer(t *testing.T) {
 	t.Parallel()
-	runNew(t, analyzer.Config{Types: strings.Split(fmtTypes, ",")}, "sensitivefmt", "fmtcall")
+	runNew(t, analyzer.Config{Types: strings.Split(fmtTypes, ",")}, "fmtcall")
 }

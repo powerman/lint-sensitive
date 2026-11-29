@@ -2,7 +2,7 @@ package vibecode
 
 import "go/types"
 
-// Names of the fmt/encoding interface methods the analyzer relies on.
+// Names of the fmt/encoding interface methods the checks rely on.
 const (
 	MethodFormat      = "Format"
 	MethodString      = "String"
