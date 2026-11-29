@@ -134,6 +134,18 @@ keep tests independent of path separators and line endings.
   When the cause cannot be fixed within the task,
   report it instead of skipping the test or silencing the linter.
 
+### Unreviewed code
+
+`**/vibecode/` holds code which no human reviews, like a vendored dependency.
+
+- All rules of the project (linters, tests, conventions) apply to it.
+- Don't use its code as an example for code outside it.
+- Prefer code without I/O of its own where the task allows:
+  it reaches files, network and processes only through interfaces passed by reviewed code,
+  because I/O brings non-functional requirements, which need a review.
+  Rules `vibecode*` of depguard in `.golangci.yml` show how well it works in practice;
+  ask the owner before allowing a denied import by an exclusion.
+
 ## Conventions
 
 - Commit messages and PR titles follow Conventional Commits (checked by commitlint).

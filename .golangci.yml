@@ -62,6 +62,39 @@ linters:
               desc: test-only; production code must not import it
             - pkg: go.uber.org/mock/gomock
               desc: test-only; production code must not import it
+        # Unreviewed code in vibecode/ should have no I/O of its own where the task allows:
+        # it reaches files, network and processes only through interfaces passed from outside,
+        # because I/O brings non-functional requirements, and those need a review.
+        # These rules show how well it works in practice, they aren't a hard limit:
+        # a package which needs more gets an exclusion of the error in linters.exclusions.
+        # Rules are checked independently, an import must pass both.
+        # Entries are prefixes, a trailing $ means an exact match.
+        vibecode:
+          list-mode: strict
+          files:
+            - '**/vibecode/**'
+            - '!$test'
+          allow:
+            - $gostd
+            - github.com/powerman/lint-sensitive/internal/vibecode/
+            - golang.org/x/tools/go/
+        vibecode-no-io:
+          list-mode: lax # A longer allowed entry wins over a denied one.
+          files:
+            - '**/vibecode/**'
+            - '!$test'
+          deny:
+            - pkg: database
+            - pkg: log/syslog
+            - pkg: net
+            - pkg: os
+            - pkg: plugin
+            - pkg: runtime
+            - pkg: syscall
+            - pkg: unsafe
+          allow:
+            - net/netip$
+            - net/url$
     dupl:
       threshold: 100
     embeddedstructfieldcheck:
