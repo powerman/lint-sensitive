@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivefields"
 )
 
@@ -143,8 +143,8 @@ func TestSkipReliability(t *testing.T) {
 		cfg  sensitivefields.Config
 		pkg  string
 	}{
-		{"skip-tests", sensitivefields.Config{Skip: vibecode.Skip{Tests: true}}, "skiptests_reliability"},
-		{"skip-generated", sensitivefields.Config{Skip: vibecode.Skip{Generated: true}}, "skipgen_reliability"},
+		{"skip-tests", sensitivefields.Config{Skip: sensitive.Skip{Tests: true}}, "skiptests_reliability"},
+		{"skip-generated", sensitivefields.Config{Skip: sensitive.Skip{Generated: true}}, "skipgen_reliability"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

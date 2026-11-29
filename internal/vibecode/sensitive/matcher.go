@@ -1,10 +1,10 @@
-// Package vibecode is the core shared by the checks:
+// Package sensitive is the core shared by the checks:
 // the matching of sensitive types,
 // the classification of a safe type, and the walk of fmt over a type.
-// The checks themselves are in the subpackages.
+// The checks themselves are in the sibling packages.
 // The package knows nothing about the configuration of the linter:
 // it is given the already parsed data, see [Config].
-package vibecode
+package sensitive
 
 import (
 	"go/token"

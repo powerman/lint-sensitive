@@ -23,8 +23,8 @@ import (
 	"golang.org/x/tools/go/analysis/passes/inspect"
 	"golang.org/x/tools/go/analysis/passes/printf"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivefields"
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivefmt"
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitiveprint"
@@ -47,7 +47,7 @@ var defaultTypes = []string{ // Const.
 // by signature but output the secret, so they fail every surface they serve.
 // They apply to a matched type whether it comes from defaultTypes or not.
 var revealingMethods = map[string][]string{ // Const.
-	"github.com/shoenig/go-conceal.Text": {vibecode.MethodMarshalText},
+	"github.com/shoenig/go-conceal.Text": {sensitive.MethodMarshalText},
 }
 
 // publicFields lists fields of known types which fmt prints but which never hold the secret,
@@ -141,16 +141,15 @@ func (c Config) Resolve() (Config, error) {
 // The error reports an invalid cfg.
 // The analyzer has no flags: a driver which sets them needs [NewFromFlags].
 func New(cfg Config) (*analysis.Analyzer, error) {
-	c, err := newConfigs(cfg)
+	cfg, err := cfg.Resolve()
 	if err != nil {
 		return nil, err
 	}
-	a := newAnalyzer()
-	a.Run = func(pass *analysis.Pass) (any, error) {
+	c := cfg.checks()
+	return newAnalyzer(func(pass *analysis.Pass) error {
 		c.run(pass)
-		return nil, nil //nolint:nilnil // The analyzer has no result.
-	}
-	return a, nil
+		return nil
+	}), nil
 }
 
 // NewFromFlags returns the analyzer configured by its flags,
@@ -161,98 +160,99 @@ func New(cfg Config) (*analysis.Analyzer, error) {
 // and any other error of [Config.Resolve] is returned by every pass.
 func NewFromFlags() *analysis.Analyzer {
 	var cfg Config
-	a := newAnalyzer()
-	registerFlags(&a.Flags, &cfg)
-	build := sync.OnceValues(func() (configs, error) { return newConfigs(cfg) })
-	a.Run = func(pass *analysis.Pass) (any, error) {
+	build := sync.OnceValues(func() (checks, error) {
+		resolved, err := cfg.Resolve()
+		if err != nil {
+			return checks{}, err
+		}
+		return resolved.checks(), nil
+	})
+	a := newAnalyzer(func(pass *analysis.Pass) error {
 		c, err := build()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		c.run(pass)
-		return nil, nil //nolint:nilnil // The analyzer has no result.
-	}
+		return nil
+	})
+	registerFlags(&a.Flags, &cfg)
 	return a
 }
 
-// newAnalyzer returns the analyzer without Run.
-func newAnalyzer() *analysis.Analyzer {
+// newAnalyzer returns the analyzer which calls run for every pass.
+func newAnalyzer(run func(*analysis.Pass) error) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "sensitive",
 		Doc: "detect sensitive values printed by fmt or builtin print/println, " +
 			"and optionally check the protection of safe types",
 		Requires: []*analysis.Analyzer{inspect.Analyzer, printf.Analyzer},
+		Run: func(pass *analysis.Pass) (any, error) {
+			return nil, run(pass)
+		},
 	}
 }
 
-// configs are the parts of Config which the checks need, in their own formats.
-type configs struct {
+// checks are the checks of the analyzer, configured by one Config.
+type checks struct {
 	fields sensitivefields.Config
 	prints sensitiveprint.Config
 	format sensitivefmt.Config
 }
 
 // run runs the checks on one pass.
-func (c configs) run(pass *analysis.Pass) {
+func (c checks) run(pass *analysis.Pass) {
 	sensitivefields.Run(pass, c.fields)
 	sensitiveprint.Run(pass, c.prints)
 	sensitivefmt.Run(pass, c.format)
 }
 
-// newConfigs resolves cfg and splits it between the checks.
-func newConfigs(cfg Config) (configs, error) {
-	cfg, err := cfg.Resolve()
-	if err != nil {
-		return configs{}, err
-	}
-	vcfg, err := newVibecodeConfig(cfg)
-	if err != nil {
-		return configs{}, err
-	}
-	m := vibecode.NewMatcher(vcfg)
-	skip := vibecode.Skip{Tests: cfg.SkipTests, Generated: cfg.SkipGenerated}
-	return configs{
+// checks splits c between the checks.
+// It panics if c is not resolved.
+func (c Config) checks() checks {
+	m := sensitive.NewMatcher(c.sensitiveConfig())
+	skip := sensitive.Skip{Tests: c.SkipTests, Generated: c.SkipGenerated}
+	return checks{
 		fields: sensitivefields.Config{
 			Matcher:      m,
 			Skip:         skip,
-			DetectFields: cfg.DetectFields,
+			DetectFields: c.DetectFields,
 			Levels: levelcheck.Config{
-				MarshalJSON: cfg.RequireMarshalJSON,
-				MarshalText: cfg.RequireMarshalText,
-				Format:      cfg.RequireFormat,
-				GoString:    cfg.RequireGoString,
-				String:      cfg.RequireString,
+				MarshalJSON: c.RequireMarshalJSON,
+				MarshalText: c.RequireMarshalText,
+				Format:      c.RequireFormat,
+				GoString:    c.RequireGoString,
+				String:      c.RequireString,
 			},
 		},
 		prints: sensitiveprint.Config{Matcher: m, Skip: skip},
 		format: sensitivefmt.Config{Matcher: m, Skip: skip},
-	}, nil
+	}
 }
 
-// newVibecodeConfig returns the part of cfg which describes the sensitive types,
+// sensitiveConfig returns the part of c which describes the sensitive types,
 // merged with the built-in data about known libraries.
-// The error reports a malformed entry of cfg.PublicFields.
-func newVibecodeConfig(cfg Config) (vibecode.Config, error) {
-	vcfg := vibecode.Config{
-		Public:     make(map[string][]string, len(publicFields)+len(cfg.PublicFields)),
+// It panics if c is not resolved.
+func (c Config) sensitiveConfig() sensitive.Config {
+	scfg := sensitive.Config{
+		Public:     make(map[string][]string, len(publicFields)+len(c.PublicFields)),
 		Revealing:  maps.Clone(revealingMethods),
-		DebugTypes: cfg.DebugTypes,
+		DebugTypes: c.DebugTypes,
 	}
-	if !cfg.NoDefaultTypes {
-		vcfg.AddSensitive(defaultTypes...)
+	if !c.NoDefaultTypes {
+		scfg.AddSensitive(defaultTypes...)
 	}
-	vcfg.AddSensitive(cfg.Types...)
+	scfg.AddSensitive(c.Types...)
 	for k, names := range publicFields {
-		vcfg.Public[k] = slices.Clone(names)
+		scfg.Public[k] = slices.Clone(names)
 	}
-	for _, e := range cfg.PublicFields {
+	for _, e := range c.PublicFields {
 		key, field, err := parsePublicField(e)
 		if err != nil {
-			return vibecode.Config{}, err
+			panic(fmt.Sprintf("analyzer: Config is not resolved: %v", err))
 		}
-		vcfg.Public[key] = append(vcfg.Public[key], field)
+		scfg.Public[key] = append(scfg.Public[key], field)
 	}
-	return vcfg, nil
+	return scfg
 }
 
 var errBadPublicField = errors.New("want import/path.TypeName.FieldName with an exported TypeName")
@@ -269,13 +269,13 @@ func validatePublicFields(entries []string) error {
 }
 
 // parsePublicField splits "import/path.TypeName.FieldName"
-// into the key of the type (as returned by [vibecode.QualifiedName]) and the field name.
+// into the key of the type (as returned by [sensitive.QualifiedName]) and the field name.
 func parsePublicField(entry string) (typeKey, field string, err error) {
-	typeKey, field, ok := vibecode.CutLast(entry)
+	typeKey, field, ok := sensitive.CutLast(entry)
 	if !ok || !token.IsIdentifier(field) {
 		return "", "", fmt.Errorf("invalid public field %q: %w", entry, errBadPublicField)
 	}
-	if _, _, valid := vibecode.ParseTypeEntry(typeKey); !valid {
+	if _, _, valid := sensitive.ParseTypeEntry(typeKey); !valid {
 		return "", "", fmt.Errorf("invalid public field %q: %w", entry, errBadPublicField)
 	}
 	return typeKey, field, nil

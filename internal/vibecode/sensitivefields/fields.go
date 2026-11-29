@@ -13,14 +13,14 @@ import (
 	"golang.org/x/tools/go/analysis/passes/inspect"
 	"golang.org/x/tools/go/ast/inspector"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
 // Config configures the check.
 type Config struct {
-	Matcher vibecode.Matcher
-	Skip    vibecode.Skip
+	Matcher sensitive.Matcher
+	Skip    sensitive.Skip
 
 	// DetectFields makes the check report struct fields
 	// where an unexported field or a non-Formatter pointer on the path
@@ -35,9 +35,9 @@ type Config struct {
 
 // formatDiagnostic builds the diagnostic message for a field that leaks
 // through a disabled Formatter/Stringer/GoStringer path.
-func formatDiagnostic(field *types.Var, factor *vibecode.DisableFactor) string {
+func formatDiagnostic(field *types.Var, factor *sensitive.DisableFactor) string {
 	via := fmt.Sprintf("a non-Formatter pointer to %s", factor.Name)
-	if factor.Kind == vibecode.FactorUnexportedField {
+	if factor.Kind == sensitive.FactorUnexportedField {
 		via = fmt.Sprintf("an unexported field %q", factor.Name)
 	}
 	return fmt.Sprintf(
@@ -53,11 +53,11 @@ func formatDiagnostic(field *types.Var, factor *vibecode.DisableFactor) string {
 // Their fields are not checked:
 // such a type is a safe terminal wherever fmt can reach it with interfaces enabled,
 // and the cases where it cannot are reported at the field which holds the type.
-func formatterStructs(c *vibecode.Checker, pass *analysis.Pass, in *inspector.Inspector) map[*ast.StructType]bool {
+func formatterStructs(c *sensitive.Checker, pass *analysis.Pass, in *inspector.Inspector) map[*ast.StructType]bool {
 	res := make(map[*ast.StructType]bool)
 	for ts := range inspector.All[*ast.TypeSpec](in) {
 		obj := pass.TypesInfo.Defs[ts.Name]
-		if obj == nil || !c.HasMethod(obj.Type(), vibecode.MethodFormat) {
+		if obj == nil || !c.HasMethod(obj.Type(), sensitive.MethodFormat) {
 			continue
 		}
 		for n := range ast.Preorder(ts.Type) {
@@ -71,13 +71,13 @@ func formatterStructs(c *vibecode.Checker, pass *analysis.Pass, in *inspector.In
 
 // checkField reports the field f of a struct declared in the analyzed package
 // if fmt can print the content of a safe type through it.
-func checkField(c *vibecode.Checker, pass *analysis.Pass, f *types.Var) {
+func checkField(c *sensitive.Checker, pass *analysis.Pass, f *types.Var) {
 	leaks, factor, path := c.FieldLeaks(f)
 	if leaks {
 		pass.Report(analysis.Diagnostic{
 			Pos:     f.Pos(),
 			Message: formatDiagnostic(f, factor),
-			Related: vibecode.RelatedInformation(pass.Fset, path),
+			Related: sensitive.RelatedInformation(pass.Fset, path),
 		})
 	}
 }
@@ -85,7 +85,7 @@ func checkField(c *vibecode.Checker, pass *analysis.Pass, f *types.Var) {
 // detectFields reports every field of the struct types declared in the analyzed package
 // through which fmt can print the content of a safe type.
 func detectFields(
-	c *vibecode.Checker, pass *analysis.Pass, in *inspector.Inspector, shouldCheck func(token.Pos) bool,
+	c *sensitive.Checker, pass *analysis.Pass, in *inspector.Inspector, shouldCheck func(token.Pos) bool,
 ) {
 	inFormatter := formatterStructs(c, pass, in)
 	for st := range inspector.All[*ast.StructType](in) {
@@ -108,7 +108,7 @@ func detectFields(
 func Run(pass *analysis.Pass, cfg Config) {
 	inspectResult := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 
-	c := vibecode.NewChecker(cfg.Matcher)
+	c := sensitive.NewChecker(cfg.Matcher)
 	shouldCheck := cfg.Skip.NewShouldCheck(pass)
 
 	if cfg.DetectFields {

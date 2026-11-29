@@ -1,4 +1,4 @@
-package vibecode
+package sensitive
 
 import (
 	"encoding/hex"

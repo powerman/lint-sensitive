@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
 func TestLevelCheck(t *testing.T) {
@@ -12,17 +12,17 @@ func TestLevelCheck(t *testing.T) {
 
 	tests := []struct {
 		name string
-		cls  vibecode.TypeClass
+		cls  sensitive.TypeClass
 		want requires
 	}{
 		{
 			name: "bare_type",
-			cls:  vibecode.TypeClass{},
+			cls:  sensitive.TypeClass{},
 			want: requires{},
 		},
 		{
 			name: "fmt_Formatter",
-			cls:  vibecode.TypeClass{FmtFormatter: true},
+			cls:  sensitive.TypeClass{FmtFormatter: true},
 			want: requires{
 				formatSafe:   true,
 				goStringSafe: true,
@@ -31,28 +31,28 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "fmt_Stringer",
-			cls:  vibecode.TypeClass{FmtStringer: true},
+			cls:  sensitive.TypeClass{FmtStringer: true},
 			want: requires{
 				stringSafe: true,
 			},
 		},
 		{
 			name: "fmt_GoStringer",
-			cls:  vibecode.TypeClass{FmtGoStringer: true},
+			cls:  sensitive.TypeClass{FmtGoStringer: true},
 			want: requires{
 				goStringSafe: true,
 			},
 		},
 		{
 			name: "json_Marshaler",
-			cls:  vibecode.TypeClass{JSONMarshaler: true},
+			cls:  sensitive.TypeClass{JSONMarshaler: true},
 			want: requires{
 				marshalJSONSafe: true,
 			},
 		},
 		{
 			name: "text_Marshaler",
-			cls:  vibecode.TypeClass{TextMarshaler: true},
+			cls:  sensitive.TypeClass{TextMarshaler: true},
 			want: requires{
 				marshalJSONSafe: true,
 				marshalTextSafe: true,
@@ -60,7 +60,7 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "structurally_safe",
-			cls:  vibecode.TypeClass{StructurallySafe: true},
+			cls:  sensitive.TypeClass{StructurallySafe: true},
 			want: requires{
 				formatSafe:   true,
 				goStringSafe: true,
@@ -69,14 +69,14 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "opaque",
-			cls:  vibecode.TypeClass{Opaque: true},
+			cls:  sensitive.TypeClass{Opaque: true},
 			want: requires{
 				marshalJSONSafe: true,
 			},
 		},
 		{
 			name: "opaque_Stringer",
-			cls:  vibecode.TypeClass{Opaque: true, FmtStringer: true},
+			cls:  sensitive.TypeClass{Opaque: true, FmtStringer: true},
 			want: requires{
 				marshalJSONSafe: true,
 				marshalTextSafe: true,
@@ -85,7 +85,7 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "opaque_structurally_safe",
-			cls:  vibecode.TypeClass{Opaque: true, StructurallySafe: true},
+			cls:  sensitive.TypeClass{Opaque: true, StructurallySafe: true},
 			want: requires{
 				marshalJSONSafe: true,
 				marshalTextSafe: true,
@@ -96,7 +96,7 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "opaque_GoStringer",
-			cls:  vibecode.TypeClass{Opaque: true, FmtGoStringer: true},
+			cls:  sensitive.TypeClass{Opaque: true, FmtGoStringer: true},
 			want: requires{
 				marshalJSONSafe: true,
 				goStringSafe:    true,
@@ -104,7 +104,7 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "Stringer_and_GoStringer",
-			cls: vibecode.TypeClass{
+			cls: sensitive.TypeClass{
 				FmtStringer:   true,
 				FmtGoStringer: true,
 			},
@@ -115,7 +115,7 @@ func TestLevelCheck(t *testing.T) {
 		},
 		{
 			name: "all_true",
-			cls: vibecode.TypeClass{
+			cls: sensitive.TypeClass{
 				FmtFormatter:     true,
 				FmtStringer:      true,
 				FmtGoStringer:    true,
@@ -149,7 +149,7 @@ func TestLevelCheck(t *testing.T) {
 func TestLevelCheckViaPointer(t *testing.T) {
 	t.Parallel()
 
-	cls := vibecode.TypeClass{PtrOnly: map[string]bool{vibecode.MethodString: true, vibecode.MethodMarshalText: true}}
+	cls := sensitive.TypeClass{PtrOnly: map[string]bool{sensitive.MethodString: true, sensitive.MethodMarshalText: true}}
 
 	if got := levelCheck(cls, false); got != (requires{}) {
 		t.Errorf("levelCheck(%+v, false) = %+v, want nothing satisfied", cls, got)
@@ -165,7 +165,7 @@ func TestLevelCheckViaPointer(t *testing.T) {
 func TestLevelCheckOpaqueViaPointer(t *testing.T) {
 	t.Parallel()
 
-	cls := vibecode.TypeClass{Opaque: true, PtrOnly: map[string]bool{vibecode.MethodString: true}}
+	cls := sensitive.TypeClass{Opaque: true, PtrOnly: map[string]bool{sensitive.MethodString: true}}
 
 	want := requires{marshalJSONSafe: true}
 	if got := levelCheck(cls, false); got != want {
@@ -185,12 +185,12 @@ func TestRevealingSurfaces(t *testing.T) {
 		method string
 		want   []string // Names of the failed surfaces.
 	}{
-		{vibecode.MethodMarshalJSON, []string{"JSON marshal safety"}},
-		{vibecode.MethodMarshalText, []string{"JSON marshal safety", "text marshal safety"}},
-		{vibecode.MethodString, []string{"text marshal safety", "String-level safety"}},
-		{vibecode.MethodGoString, []string{"GoString-level safety"}},
+		{sensitive.MethodMarshalJSON, []string{"JSON marshal safety"}},
+		{sensitive.MethodMarshalText, []string{"JSON marshal safety", "text marshal safety"}},
+		{sensitive.MethodString, []string{"text marshal safety", "String-level safety"}},
+		{sensitive.MethodGoString, []string{"GoString-level safety"}},
 		{
-			vibecode.MethodFormat,
+			sensitive.MethodFormat,
 			[]string{
 				"text marshal safety", "format-level safety",
 				"GoString-level safety", "String-level safety",

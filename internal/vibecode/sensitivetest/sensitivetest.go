@@ -1,6 +1,6 @@
-// Package vibetest has the test support shared by the tests of the checks:
+// Package sensitivetest has the test support shared by the tests of the checks:
 // the fake types of testdata and the data about them.
-package vibetest
+package sensitivetest
 
 import (
 	"path/filepath"
@@ -11,14 +11,14 @@ import (
 	"golang.org/x/tools/go/analysis/passes/inspect"
 	"golang.org/x/tools/go/analysis/passes/printf"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
 // The fake test types have no real import path, but they emulate known types.
 var (
 	revealing = map[string][]string{ // Const.
-		"fakeconceal.Text":              {vibecode.MethodMarshalText},
-		"fakesensitive.RevealingString": {vibecode.MethodString},
+		"fakeconceal.Text":              {sensitive.MethodMarshalText},
+		"fakesensitive.RevealingString": {sensitive.MethodString},
 	}
 
 	public = map[string][]string{ // Const.
@@ -45,7 +45,7 @@ func cloneLists(m map[string][]string) map[string][]string {
 // TestData returns the testdata directory of internal/vibecode,
 // whose src holds the test packages which all the checks share,
 // because they use the same fake types.
-// It must be called from a test of a direct subpackage of internal/vibecode.
+// It must be called from a test of a package in internal/vibecode.
 func TestData(tb testing.TB) string {
 	tb.Helper()
 
@@ -60,7 +60,7 @@ func TestData(tb testing.TB) string {
 // with the prerequisites which the checks need.
 func Analyzer(run func(*analysis.Pass)) *analysis.Analyzer {
 	return &analysis.Analyzer{
-		Name:     "vibetest",
+		Name:     "sensitivetest",
 		Doc:      "run one check",
 		Requires: []*analysis.Analyzer{inspect.Analyzer, printf.Analyzer},
 		Run: func(pass *analysis.Pass) (any, error) {
@@ -71,9 +71,9 @@ func Analyzer(run func(*analysis.Pass)) *analysis.Analyzer {
 }
 
 // Matcher returns the matcher of the fake types with the fake data about them.
-// The entries are those of [vibecode.Config.AddSensitive].
-func Matcher(entries ...string) vibecode.Matcher {
-	cfg := vibecode.Config{Public: Public(), Revealing: Revealing()}
+// The entries are those of [sensitive.Config.AddSensitive].
+func Matcher(entries ...string) sensitive.Matcher {
+	cfg := sensitive.Config{Public: Public(), Revealing: Revealing()}
 	cfg.AddSensitive(entries...)
-	return vibecode.NewMatcher(cfg)
+	return sensitive.NewMatcher(cfg)
 }

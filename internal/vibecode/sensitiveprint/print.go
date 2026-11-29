@@ -11,13 +11,13 @@ import (
 	"golang.org/x/tools/go/analysis/passes/inspect"
 	"golang.org/x/tools/go/ast/inspector"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
 // Config configures the check.
 type Config struct {
-	Matcher vibecode.Matcher
-	Skip    vibecode.Skip
+	Matcher sensitive.Matcher
+	Skip    sensitive.Skip
 }
 
 // Run runs the check on one pass, which must have the result of [inspect.Analyzer].

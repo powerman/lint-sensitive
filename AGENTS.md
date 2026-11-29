@@ -17,27 +17,27 @@ Keep both in sync with behaviour changes.
 
 ### Structure
 
-| Path                                 | Responsibility                                                                       |
-| ------------------------------------ | ------------------------------------------------------------------------------------ |
-| `main.go`                            | The `lint-sensitive` binary: `singlechecker` over `analyzer.NewFromFlags`.           |
-| `version_flag.go`                    | The `-V=full` flag required by `go vet`.                                             |
-| `plugin/`                            | The golangci-lint module plugin: `.golangci.yml` settings to `analyzer.Config`.      |
-| `analyzer/analyzer.go`               | `Config`, its constructors, the data about known libraries, and the split by checks. |
-| `analyzer/flags.go`                  | The flags of the analyzer, bound to the fields of `Config`.                          |
-| `internal/vibecode/matcher.go`       | `Matcher` (matching configured types) and `Checker` (per-pass state).                |
-| `internal/vibecode/skip.go`          | `Skip`: diagnostics in test and generated files.                                     |
-| `internal/vibecode/methods.go`       | Method-set queries: does a type have `Format`, `String`, `GoString`, `Marshal*`.     |
-| `internal/vibecode/classify.go`      | `TypeClass`: what protects one safe type; structural and opaque checks.              |
-| `internal/vibecode/walk.go`          | The walk: does `fmt` reach the content of a safe type from a given field.            |
-| `internal/vibecode/verb.go`          | `Verb` and `LeaksAsArg`: which methods and pointers fmt uses for a verb.             |
-| `internal/vibecode/levelcheck/`      | The optional reliability levels (`-require-*`), part of `sensitivefields`.           |
-| `internal/vibecode/sensitivefields/` | The `sensitivefields` check: runs the walk for every struct field (opt-in).          |
-| `internal/vibecode/sensitiveprint/`  | The `sensitiveprint` check: builtin `print`/`println`.                               |
-| `internal/vibecode/sensitivefmt/`    | The `sensitivefmt` check: finds print calls and the verb of each argument.           |
-| `internal/vibecode/fmtparse/`        | `Parse`: operations of a format string, a port of `doPrintf` of the fmt package.     |
-| `internal/vibecode/vibetest/`        | Test support: fake known-library data and the shared `testdata/` of the checks.      |
+| Path                                      | Responsibility                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| `main.go`                                 | The `lint-sensitive` binary: `singlechecker` over `analyzer.NewFromFlags`.           |
+| `version_flag.go`                         | The `-V=full` flag required by `go vet`.                                             |
+| `plugin/`                                 | The golangci-lint module plugin: `.golangci.yml` settings to `analyzer.Config`.      |
+| `analyzer/analyzer.go`                    | `Config`, its constructors, the data about known libraries, and the split by checks. |
+| `analyzer/flags.go`                       | The flags of the analyzer, bound to the fields of `Config`.                          |
+| `internal/vibecode/sensitive/matcher.go`  | `Matcher` (matching configured types) and `Checker` (per-pass state).                |
+| `internal/vibecode/sensitive/skip.go`     | `Skip`: diagnostics in test and generated files.                                     |
+| `internal/vibecode/sensitive/methods.go`  | Method-set queries: does a type have `Format`, `String`, `GoString`, `Marshal*`.     |
+| `internal/vibecode/sensitive/classify.go` | `TypeClass`: what protects one safe type; structural and opaque checks.              |
+| `internal/vibecode/sensitive/walk.go`     | The walk: does `fmt` reach the content of a safe type from a given field.            |
+| `internal/vibecode/sensitive/verb.go`     | `Verb` and `LeaksAsArg`: which methods and pointers fmt uses for a verb.             |
+| `internal/vibecode/levelcheck/`           | The optional reliability levels (`-require-*`), part of `sensitivefields`.           |
+| `internal/vibecode/sensitivefields/`      | The `sensitivefields` check: runs the walk for every struct field (opt-in).          |
+| `internal/vibecode/sensitiveprint/`       | The `sensitiveprint` check: builtin `print`/`println`.                               |
+| `internal/vibecode/sensitivefmt/`         | The `sensitivefmt` check: finds print calls and the verb of each argument.           |
+| `internal/vibecode/fmtparse/`             | `Parse`: operations of a format string, a port of `doPrintf` of the fmt package.     |
+| `internal/vibecode/sensitivetest/`        | Test support: fake known-library data and the shared `testdata/` of the checks.      |
 
-- `internal/vibecode` is the shared core (matcher, classification, walk, verb rules);
+- `internal/vibecode/sensitive` is the shared core (matcher, classification, walk, verb rules);
   the checks `sensitivefields`, `sensitivefmt`, `sensitiveprint` and `levelcheck`
   depend only on the core, never on each other.
 
@@ -105,11 +105,11 @@ keep tests independent of path separators and line endings.
   in packages under `internal/vibecode/testdata/src/`.
   This testdata is shared by all checks and by `analyzer/` tests,
   and uses fake library packages (`fakesensitive`, `fakeconceal`, …)
-  whose known-library data lives in `internal/vibecode/vibetest`.
+  whose known-library data lives in `internal/vibecode/sensitivetest`.
   A new testdata package usually needs a new test case naming it.
 - Each check has its own tests, which run it with a `Config` of its own;
   the tests of `analyzer` run the whole chain from `Config` and flags.
-- `internal/vibecode/leaks_oracle_internal_test.go` prints the value shapes of
+- `internal/vibecode/sensitive/leaks_oracle_internal_test.go` prints the value shapes of
   `testdata/oracle` with the real `fmt` under many verbs
   and compares the output with the leak decision of the analyzer.
   When it disagrees, the analyzer is wrong about `fmt`, not the oracle.

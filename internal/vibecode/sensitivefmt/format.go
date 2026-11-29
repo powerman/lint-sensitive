@@ -15,14 +15,14 @@ import (
 	"golang.org/x/tools/go/ast/inspector"
 	"golang.org/x/tools/go/types/typeutil"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/fmtparse"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
 // Config configures the check.
 type Config struct {
-	Matcher vibecode.Matcher
-	Skip    vibecode.Skip
+	Matcher sensitive.Matcher
+	Skip    sensitive.Skip
 }
 
 // printedArg is an argument of a call together with the verb fmt prints it with.
@@ -30,7 +30,7 @@ type printedArg struct {
 	expr ast.Expr
 	typ  types.Type
 	idx  int // Index among the arguments of the call, with a tuple expanded.
-	verb vibecode.Verb
+	verb sensitive.Verb
 }
 
 // Run runs the check on one pass,
@@ -39,7 +39,7 @@ func Run(pass *analysis.Pass, cfg Config) {
 	inspectResult := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 	printfResult := pass.ResultOf[printf.Analyzer].(*printf.Result)
 
-	c := vibecode.NewChecker(cfg.Matcher)
+	c := sensitive.NewChecker(cfg.Matcher)
 	shouldCheck := cfg.Skip.NewShouldCheck(pass)
 	for call := range inspector.All[*ast.CallExpr](inspectResult) {
 		if !shouldCheck(call.Pos()) {
@@ -55,8 +55,8 @@ func Run(pass *analysis.Pass, cfg Config) {
 }
 
 // checkPrinted reports the argument if fmt prints the content of a safe type through it.
-func checkPrinted(c *vibecode.Checker, pass *analysis.Pass, arg printedArg) bool {
-	var path []vibecode.WalkStep
+func checkPrinted(c *sensitive.Checker, pass *analysis.Pass, arg printedArg) bool {
+	var path []sensitive.WalkStep
 	leaks, factor := c.LeaksAsArg(arg.typ, arg.verb, &path)
 	if !leaks {
 		return false
@@ -64,24 +64,24 @@ func checkPrinted(c *vibecode.Checker, pass *analysis.Pass, arg printedArg) bool
 	pass.Report(analysis.Diagnostic{
 		Pos:     arg.expr.Pos(),
 		Message: printedDiagnostic(arg.typ, arg.verb, factor, path),
-		Related: vibecode.RelatedInformation(pass.Fset, path),
+		Related: sensitive.RelatedInformation(pass.Fset, path),
 	})
 	return true
 }
 
 // printedDiagnostic builds the diagnostic message for a value of type t
 // whose safe type leaks when printed with verb.
-func printedDiagnostic(t types.Type, verb vibecode.Verb, factor *vibecode.DisableFactor, path []vibecode.WalkStep) string {
-	msg := fmt.Sprintf("sensitive value of type %s printed with %s exposes the secret", vibecode.ShortTypeString(t), verb)
+func printedDiagnostic(t types.Type, verb sensitive.Verb, factor *sensitive.DisableFactor, path []sensitive.WalkStep) string {
+	msg := fmt.Sprintf("sensitive value of type %s printed with %s exposes the secret", sensitive.ShortTypeString(t), verb)
 	if len(path) > 0 {
 		if safe, ok := strings.CutPrefix(path[0].Desc, "safe type "); ok {
 			msg += " of safe type " + safe
 		}
 	}
 	switch factor.Kind {
-	case vibecode.FactorUnexportedField:
+	case sensitive.FactorUnexportedField:
 		msg += fmt.Sprintf(" through an unexported field %q", factor.Name)
-	case vibecode.FactorNonFormatterPointer:
+	case sensitive.FactorNonFormatterPointer:
 		msg += fmt.Sprintf(" through a pointer to %s", factor.Name)
 	}
 	return msg
@@ -114,7 +114,7 @@ func printedArgs(pass *analysis.Pass, res *printf.Result, call *ast.CallExpr) []
 	if kind == printf.KindPrint {
 		args := all[argsIdx:]
 		for i := range args {
-			args[i].verb = vibecode.Verb{Rune: 'v'}
+			args[i].verb = sensitive.Verb{Rune: 'v'}
 		}
 		return args
 	}
@@ -136,7 +136,7 @@ func printedArgs(pass *analysis.Pass, res *printf.Result, call *ast.CallExpr) []
 			continue
 		}
 		arg := args[op.Arg]
-		arg.verb = vibecode.Verb{Rune: op.Verb, Sharp: op.Sharp}
+		arg.verb = sensitive.Verb{Rune: op.Verb, Sharp: op.Sharp}
 		res2 = append(res2, arg)
 	}
 	return res2

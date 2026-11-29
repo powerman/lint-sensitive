@@ -7,16 +7,16 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitiveprint"
-	"github.com/powerman/lint-sensitive/internal/vibecode/vibetest"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivetest"
 )
 
 func TestAnalyzer(t *testing.T) {
 	t.Parallel()
 
-	cfg := sensitiveprint.Config{Matcher: vibetest.Matcher(
+	cfg := sensitiveprint.Config{Matcher: sensitivetest.Matcher(
 		"fakesensitive", "fakeplayground", "fakelogfusc", "fakesecrecy.Secret",
 		"fakeconceal.Text", "fakeconceal.Bytes", "fakecamo",
 	)}
-	a := vibetest.Analyzer(func(pass *analysis.Pass) { sensitiveprint.Run(pass, cfg) })
-	analysistest.Run(t, vibetest.TestData(t), a, "printcheck")
+	a := sensitivetest.Analyzer(func(pass *analysis.Pass) { sensitiveprint.Run(pass, cfg) })
+	analysistest.Run(t, sensitivetest.TestData(t), a, "printcheck")
 }

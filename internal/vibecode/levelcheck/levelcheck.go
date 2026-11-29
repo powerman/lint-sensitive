@@ -15,7 +15,7 @@ import (
 	"golang.org/x/tools/go/ast/inspector"
 	"golang.org/x/tools/go/types/typeutil"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
 // Config selects the surfaces which every configured safe type must be protected on.
@@ -32,7 +32,7 @@ type Config struct {
 	String bool
 }
 
-// requires captures which surfaces a [vibecode.TypeClass] satisfies
+// requires captures which surfaces a [sensitive.TypeClass] satisfies
 // (used as the return type of levelCheck).
 type requires struct {
 	marshalJSONSafe bool
@@ -45,13 +45,13 @@ type requires struct {
 // levelCheck evaluates c against the reliability surfaces.
 // Each returned field reports whether c satisfies that surface.
 // With viaPointer the type is used only as *T, so the methods of *T count too.
-func levelCheck(c vibecode.TypeClass, viaPointer bool) requires {
+func levelCheck(c sensitive.TypeClass, viaPointer bool) requires {
 	has := func(flag bool, name string) bool { return flag || viaPointer && c.PtrOnly[name] }
-	formatter := has(c.FmtFormatter, vibecode.MethodFormat)
-	stringer := has(c.FmtStringer, vibecode.MethodString)
-	goStringer := has(c.FmtGoStringer, vibecode.MethodGoString)
-	jsonMarshaler := has(c.JSONMarshaler, vibecode.MethodMarshalJSON)
-	textMarshaler := has(c.TextMarshaler, vibecode.MethodMarshalText)
+	formatter := has(c.FmtFormatter, sensitive.MethodFormat)
+	stringer := has(c.FmtStringer, sensitive.MethodString)
+	goStringer := has(c.FmtGoStringer, sensitive.MethodGoString)
+	jsonMarshaler := has(c.JSONMarshaler, sensitive.MethodMarshalJSON)
+	textMarshaler := has(c.TextMarshaler, sensitive.MethodMarshalText)
 	stringSafe := stringer || formatter || c.StructurallySafe
 	return requires{
 		marshalJSONSafe: textMarshaler || jsonMarshaler || c.Opaque,
@@ -69,7 +69,7 @@ func levelCheck(c vibecode.TypeClass, viaPointer bool) requires {
 // The map is keyed by type identity because instances of one generic type
 // created in different packages are different pointers.
 func collectType(
-	m vibecode.Matcher,
+	m sensitive.Matcher,
 	shouldCheck func(token.Pos) bool,
 	t types.Type,
 	pos token.Pos,
@@ -121,7 +121,7 @@ func typeIdent(e ast.Expr) *ast.Ident {
 // and emits diagnostics for any that do not meet the required protection level.
 // It reports at the first use of each type, in the order of positions.
 // See ARCHITECTURE.md ("Reliability levels") for what a use is and how a type is checked.
-func Run(c *vibecode.Checker, pass *analysis.Pass, cfg Config, shouldCheck func(token.Pos) bool) {
+func Run(c *sensitive.Checker, pass *analysis.Pass, cfg Config, shouldCheck func(token.Pos) bool) {
 	demanded := requires{
 		marshalJSONSafe: cfg.MarshalJSON,
 		marshalTextSafe: cfg.MarshalText,
@@ -142,7 +142,7 @@ func Run(c *vibecode.Checker, pass *analysis.Pass, cfg Config, shouldCheck func(
 // collectUses returns the configured safe types found in the analyzed package,
 // each with the position of its first use, ordered by position.
 // See [Run] for what a use is.
-func collectUses(c *vibecode.Checker, pass *analysis.Pass, shouldCheck func(token.Pos) bool) []typeUse {
+func collectUses(c *sensitive.Checker, pass *analysis.Pass, shouldCheck func(token.Pos) bool) []typeUse {
 	ptrIdents, held := pointerForms(pass)
 
 	// The first position of each configured safe type, by the form of its use.
@@ -321,7 +321,7 @@ type levelReport struct {
 // for the given type use,
 // unless the same diagnostic is already in reported.
 func emitLevelDiagnostics(
-	c *vibecode.Checker,
+	c *sensitive.Checker,
 	pass *analysis.Pass,
 	use typeUse,
 	demanded requires,
@@ -330,7 +330,7 @@ func emitLevelDiagnostics(
 	named := use.named
 	cls := c.Classify(named)
 	satisfies := levelCheck(*cls, use.viaPointer)
-	typeName := vibecode.QualifiedName(named)
+	typeName := sensitive.QualifiedName(named)
 	if use.viaPointer {
 		typeName = "*" + typeName
 	}
@@ -351,7 +351,7 @@ func emitLevelDiagnostics(
 
 // levelMessage returns the diagnostic for the surface d of the type typeName,
 // or an empty string when the surface needs none.
-func levelMessage(typeName string, d surface, cls *vibecode.TypeClass, use typeUse) string {
+func levelMessage(typeName string, d surface, cls *sensitive.TypeClass, use typeUse) string {
 	// A revealing method fails the surface whatever other safeguards the type has.
 	revealing := revealingServing(cls.Revealing, d.servedBy)
 	if !d.demand || d.satisfy && revealing == "" {
@@ -384,40 +384,40 @@ func surfaces(demanded, satisfies requires) []surface {
 			"JSON marshal safety",
 			"the type neither implements encoding.TextMarshaler nor json.Marshaler, " +
 				"and is not an opaque struct",
-			[]string{vibecode.MethodMarshalJSON, vibecode.MethodMarshalText},
-			[]string{vibecode.MethodMarshalJSON, vibecode.MethodMarshalText},
+			[]string{sensitive.MethodMarshalJSON, sensitive.MethodMarshalText},
+			[]string{sensitive.MethodMarshalJSON, sensitive.MethodMarshalText},
 		},
 		{
 			demanded.marshalTextSafe, satisfies.marshalTextSafe,
 			"text marshal safety",
 			"the type does not implement encoding.TextMarshaler, " +
 				"and is not an opaque String-level safe struct",
-			[]string{vibecode.MethodMarshalText},
+			[]string{sensitive.MethodMarshalText},
 			// log/slog TextHandler falls back to %+v when there is no MarshalText.
-			[]string{vibecode.MethodMarshalText, vibecode.MethodString, vibecode.MethodFormat},
+			[]string{sensitive.MethodMarshalText, sensitive.MethodString, sensitive.MethodFormat},
 		},
 		{
 			demanded.formatSafe, satisfies.formatSafe,
 			"format-level safety",
 			"the type does not implement fmt.Formatter and is not structurally protected",
-			[]string{vibecode.MethodFormat},
-			[]string{vibecode.MethodFormat},
+			[]string{sensitive.MethodFormat},
+			[]string{sensitive.MethodFormat},
 		},
 		{
 			demanded.goStringSafe, satisfies.goStringSafe,
 			"GoString-level safety",
 			"the type does not implement fmt.GoStringer or fmt.Formatter, " +
 				"and is not structurally protected",
-			[]string{vibecode.MethodFormat, vibecode.MethodGoString},
-			[]string{vibecode.MethodFormat, vibecode.MethodGoString},
+			[]string{sensitive.MethodFormat, sensitive.MethodGoString},
+			[]string{sensitive.MethodFormat, sensitive.MethodGoString},
 		},
 		{
 			demanded.stringSafe, satisfies.stringSafe,
 			"String-level safety",
 			"the type does not implement fmt.Stringer or fmt.Formatter, " +
 				"and is not structurally protected",
-			[]string{vibecode.MethodFormat, vibecode.MethodString},
-			[]string{vibecode.MethodFormat, vibecode.MethodString},
+			[]string{sensitive.MethodFormat, sensitive.MethodString},
+			[]string{sensitive.MethodFormat, sensitive.MethodString},
 		},
 	}
 }

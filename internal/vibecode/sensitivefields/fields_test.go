@@ -9,10 +9,10 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
-	"github.com/powerman/lint-sensitive/internal/vibecode"
 	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivefields"
-	"github.com/powerman/lint-sensitive/internal/vibecode/vibetest"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivetest"
 )
 
 // testTypes are the fake safe types of the declaration tests.
@@ -34,9 +34,9 @@ func run(
 ) []*analysistest.Result {
 	t.Helper()
 
-	cfg.Matcher = vibetest.Matcher(types...)
-	a := vibetest.Analyzer(func(pass *analysis.Pass) { sensitivefields.Run(pass, cfg) })
-	return analysistest.Run(t, vibetest.TestData(t), a, pkg)
+	cfg.Matcher = sensitivetest.Matcher(types...)
+	a := sensitivetest.Analyzer(func(pass *analysis.Pass) { sensitivefields.Run(pass, cfg) })
+	return analysistest.Run(t, sensitivetest.TestData(t), a, pkg)
 }
 
 func TestAnalyzer(t *testing.T) {
@@ -138,7 +138,7 @@ func TestSkipTests(t *testing.T) {
 
 	// skiptests package has a regular file (pkg.go) that should be flagged,
 	// and a _test.go file (pkg_test.go) whose diagnostic is suppressed.
-	cfg := sensitivefields.Config{Skip: vibecode.Skip{Tests: true}, DetectFields: true}
+	cfg := sensitivefields.Config{Skip: sensitive.Skip{Tests: true}, DetectFields: true}
 	run(t, testTypes, cfg, "skiptests")
 }
 
@@ -150,6 +150,6 @@ func TestSkipGenerated(t *testing.T) {
 
 	// skipgen package has a regular file (pkg.go) that should be flagged,
 	// and a generated file (pkg_generated.go) whose diagnostic is suppressed.
-	cfg := sensitivefields.Config{Skip: vibecode.Skip{Generated: true}, DetectFields: true}
+	cfg := sensitivefields.Config{Skip: sensitive.Skip{Generated: true}, DetectFields: true}
 	run(t, testTypes, cfg, "skipgen")
 }
