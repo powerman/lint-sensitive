@@ -10,7 +10,7 @@ import (
 )
 
 // DisableFactor records the first factor on the path
-// that disables [Formatter]/[Stringer]/[GoStringer] interface dispatch.
+// that disables [fmt.Formatter]/[fmt.Stringer]/[fmt.GoStringer] interface dispatch.
 type DisableFactor struct {
 	Kind string // one of the Factor* constants
 	Name string // field name or pointer type description
@@ -107,7 +107,8 @@ func leakStep(named *types.Named) WalkStep {
 // it is keyed by st too, because a type is safe or leaking depending on it.
 // factorAt must not be nil;
 // when walk returns true, it holds the first disable factor on the path, if any.
-// It is left unchanged when walk returns false.
+// It is left unchanged when walk returns false,
+// so that a factor is not reported as the reason of an unrelated leak found later.
 // When walk returns true, path receives the hops of the leaking path
 // ordered from the innermost (the safe type) to the outermost,
 // excluding the walked type itself.

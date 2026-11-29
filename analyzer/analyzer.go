@@ -62,7 +62,8 @@ var publicFields = map[string][]string{ // Const.
 // Config configures the analyzer.
 type Config struct {
 	// Types lists sensitive types.
-	// Each entry is either an import path (every named type in the package is sensitive)
+	// Each entry is either an import path
+	// (every exported named type in the package which is not an interface is sensitive)
 	// or "import/path.TypeName" (only that named type).
 	Types []string
 

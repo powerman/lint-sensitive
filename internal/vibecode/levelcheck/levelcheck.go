@@ -32,7 +32,7 @@ type Config struct {
 	String bool
 }
 
-// requires captures which surfaces a typeClass satisfies
+// requires captures which surfaces a [vibecode.TypeClass] satisfies
 // (used as the return type of levelCheck).
 type requires struct {
 	marshalJSONSafe bool
@@ -42,8 +42,8 @@ type requires struct {
 	stringSafe      bool
 }
 
-// levelCheck evaluates a typeClass against the reliability surfaces.
-// Each returned field reports whether the typeClass satisfies that surface.
+// levelCheck evaluates c against the reliability surfaces.
+// Each returned field reports whether c satisfies that surface.
 // With viaPointer the type is used only as *T, so the methods of *T count too.
 func levelCheck(c vibecode.TypeClass, viaPointer bool) requires {
 	has := func(flag bool, name string) bool { return flag || viaPointer && c.PtrOnly[name] }
@@ -117,7 +117,7 @@ func typeIdent(e ast.Expr) *ast.Ident {
 }
 
 // Run checks all configured safe types found in the analyzed package
-// against user-selected reliability-level flags
+// against the reliability levels selected by cfg
 // and emits diagnostics for any that do not meet the required protection level.
 // It reports at the first use of each type, in the order of positions.
 // See ARCHITECTURE.md ("Reliability levels") for what a use is and how a type is checked.

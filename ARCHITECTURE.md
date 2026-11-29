@@ -1,35 +1,7 @@
 # Architecture
 
-This document describes how the analyzer decides what to report
-and why the code is shaped the way it is.
+This document describes how the analyzer decides what to report and why.
 User-facing behaviour (flags, supported libraries, how to fix a finding) is in the [README](README.md).
-
-## Code map
-
-| Path                                 | Responsibility                                                                       |
-| ------------------------------------ | ------------------------------------------------------------------------------------ |
-| `main.go`                            | The `lint-sensitive` binary: `singlechecker` over `analyzer.NewFromFlags`.           |
-| `plugin/`                            | The golangci-lint module plugin: `.golangci.yml` settings to `analyzer.Config`.      |
-| `analyzer/analyzer.go`               | `Config`, its constructors, the data about known libraries, and the split by checks. |
-| `analyzer/flags.go`                  | The flags of the analyzer, bound to the fields of `Config`.                          |
-| `internal/vibecode/matcher.go`       | `Matcher` (matching configured types) and `Checker` (per-pass state).                |
-| `internal/vibecode/skip.go`          | `Skip`: diagnostics in test and generated files.                                     |
-| `internal/vibecode/methods.go`       | Method-set queries: does a type have `Format`, `String`, `GoString`, `Marshal*`.     |
-| `internal/vibecode/classify.go`      | `TypeClass`: what protects one safe type; structural and opaque checks.              |
-| `internal/vibecode/walk.go`          | The walk: does `fmt` reach the content of a safe type from a given field.            |
-| `internal/vibecode/verb.go`          | `Verb` and `LeaksAsArg`: which methods and pointers fmt uses for a verb.             |
-| `internal/vibecode/levelcheck/`      | The optional reliability levels (`-require-*`), part of `sensitivefields`.           |
-| `internal/vibecode/sensitivefields/` | The `sensitivefields` check: runs the walk for every struct field (opt-in).          |
-| `internal/vibecode/sensitiveprint/`  | The `sensitiveprint` check: builtin `print`/`println`.                               |
-| `internal/vibecode/sensitivefmt/`    | The `sensitivefmt` check: finds print calls and the verb of each argument.           |
-| `internal/vibecode/fmtparse/`        | `Parse`: operations of a format string, a port of `doPrintf` of the fmt package.     |
-| `internal/vibecode/vibetest/`        | Test support: fake known-library data and the shared `testdata/` of the checks.      |
-
-The checks and `levelcheck` depend on the core, `internal/vibecode`, and never on each other.
-Each check has its own tests, which run it with a `Config` of its own.
-They share the `testdata/` of `internal/vibecode`,
-because the test packages use the same fake types.
-The tests of `analyzer` run the whole chain from `Config` and flags.
 
 ## Protection model
 
@@ -123,8 +95,7 @@ Rationale:
 
 The declaration check does not know the verb of the caller (the zero verb),
 so it assumes the verb which triggers `badVerb`.
-The call-site check knows it
-and follows `fmt` exactly (`LeaksAsArg`, `internal/vibecode/verb.go`):
+The call-site check knows it and follows `fmt` exactly:
 
 - `%T` never leaks.
   `%p` prints an address for a pointer, chan, func, map, slice and unsafe.Pointer,
@@ -146,7 +117,7 @@ and follows `fmt` exactly (`LeaksAsArg`, `internal/vibecode/verb.go`):
 
 ## The walk
 
-`walk` (`internal/vibecode/walk.go`) is the `Formatter`-termination walk.
+The walk is the `Formatter`-termination walk.
 It returns true when a safe type reachable through a type
 would leak its secret content when `fmt` prints that type in a print state.
 
@@ -161,39 +132,28 @@ The print state is how `fmt` prints the values which the walk reaches:
   It dereferences only that pointer:
   every pointer nested in the pointee prints as an address.
 
-Details of the contract:
-
-- The visited set prevents infinite recursion on cyclic types.
-  It is keyed by the print state (the mode and the verb) too,
-  because a type is safe or leaking depending on it.
-- When the walk returns true, it reports the first disable factor on the path, if any,
-  and the hops of the leaking path ordered from the innermost (the safe type) to the outermost.
-  Both are left unchanged when the walk returns false:
-  otherwise a factor would be reported as the reason of an unrelated leak found later.
-- Only `SecretExposer` interfaces (those that have an `ExposeSecret` method) are flagged,
-  the convention of `github.com/powerman/sensitive.Secret[T]`
-  and `github.com/negrel/secrecy.SecretExposer[T]`.
-  Generic `any`/`interface{}` and all other interfaces are NOT flagged:
-  the analyzer cannot know what concrete type will be stored in them,
-  and flagging them causes a torrent of false positives from library internals
-  (e.g. `prometheus.Metric` or `error` deep inside a metrics struct).
-  A `SecretExposer` interface has no step of its own in the path,
-  because the walk sees only the unnamed interface type.
+Only `SecretExposer` interfaces (those that have an `ExposeSecret` method) are flagged,
+the convention of `github.com/powerman/sensitive.Secret[T]`
+and `github.com/negrel/secrecy.SecretExposer[T]`.
+Generic `any`/`interface{}` and all other interfaces are NOT flagged:
+the analyzer cannot know what concrete type will be stored in them,
+and flagging them causes a torrent of false positives from library internals
+(e.g. `prometheus.Metric` or `error` deep inside a metrics struct).
+A `SecretExposer` interface has no step of its own in the reported path,
+because the walk sees only the unnamed interface type.
 
 ## Classification of a safe type
 
-`Checker.Classify` computes a `TypeClass` once per type in a pass.
-It records which of the `fmt`/`encoding` interfaces the type implements
+The classification records which of the `fmt`/`encoding` interfaces a safe type implements
 and whether the type is structurally safe or opaque.
 
-- `hasMethod` checks the signature structurally (no standard library interface resolution),
+- A method counts only with the signature of the interface method,
   so a same-named method with another signature is not mistaken for the interface method.
   The method set is taken as is:
   for a non-pointer `T`, methods declared on `*T` are not counted,
   because `fmt` and `encoding/json` never call them on a non-addressable value.
   Promoted value-receiver methods are part of the method set of both `T` and `*T`.
-- `ptrOnly` holds the names of the methods which only `*T` has.
-  They do not count as implemented for a `T` value,
+- Methods which only `*T` has do not count as implemented for a `T` value,
   but they count when the type is used only as `*T`.
 - Structural safety: every value the type can carry is printed as an address or header,
   and the type has at least one qualifier (see the list in [Protection model](#protection-model)).
@@ -208,15 +168,14 @@ and whether the type is structurally safe or opaque.
 - Opaque struct: reflection-based encoders such as `encoding/json` write it empty,
   because all its fields are unexported and none is embedded.
 - Public fields are fields of known types which `fmt` prints but which never hold the secret
-  (the built-in `publicFields` and `Config.PublicFields`).
+  (built in for known libraries, or configured via `-public`).
   They are skipped by the structural and opaque checks.
   Only top-level fields of the listed type are skipped, not fields of nested types.
   A listed name which the struct does not have is not applied:
   the library changed, so the type falls back to the plain rule, which is the safe direction.
 - Revealing methods are methods of known types which match an interface by signature
-  but output the secret (`revealingMethods`).
-  They are removed from the implemented flags and from `ptrOnly`,
-  and they fail every surface they serve.
+  but output the secret.
+  They do not count as implemented, and they fail every surface they serve.
   The built-in tables apply to a matched type whether it comes from the default types or not.
 - `ExposeSecret` is detected by method name only; the exact return type is not verified.
 
@@ -233,8 +192,7 @@ lives in an external package.
   and an alias is resolved to the type it stands for.
 - References in files skipped by skip-tests or skip-generated are ignored,
   so a type used both there and in a regular file is reported in the regular one.
-- Only the first occurrence of each type is kept,
-  and the diagnostics are emitted in the order of these positions (deterministic).
+- Each type is reported once, at its first use.
 - Instances of one generic type which fail for the same reason are reported once:
   the message names a generic type without type arguments,
   so they are indistinguishable, and once one is fixed the next run reports the next one.
@@ -254,49 +212,3 @@ lives in an external package.
 - A revealing method fails the surface whatever other safeguards the type has.
 - `log/slog` `TextHandler` falls back to `%+v` when there is no `MarshalText`,
   so `String` and `Format` serve the text-marshal surface too.
-
-## Lifecycle and configuration
-
-- The `analyzer` package owns the configuration and the data about known libraries
-  (default types, revealing methods, public fields).
-  It parses `Config`
-  and gives every check its own part of it, in the format that check needs:
-  `sensitivefields.Config`, `sensitiveprint.Config`, `sensitivefmt.Config`.
-  The packages in `internal/vibecode` know nothing about `analyzer.Config`.
-- All checks share one configuration, so they run in one analyzer `sensitive`,
-  like the checks of most golangci-lint linters:
-  separate analyzers would each need their own flags
-  or an extra analyzer which shares the configuration.
-- `New` takes the final `Config`, so it resolves it and builds the configurations of the checks at once,
-  and its analyzer has no flags.
-  The golangci-lint plugin and other library users need nothing else.
-- `NewFromFlags` binds the flags of its analyzer to the fields of a zero `Config`.
-  The driver (`singlechecker`, `multichecker`, `go vet`)
-  sets them after `NewFromFlags` but before the first pass,
-  so the `Config` is resolved and the configurations of the checks are built
-  when the analyzer first runs.
-  An error of `Config.Resolve` is then returned by every pass,
-  so the flags of the lists validate their values too:
-  an invalid value is a usage error and not a failure of every package.
-- The configuration is shared between passes, so it holds no per-pass state.
-  The set of generated files, for example, is computed once per pass by `Skip.NewShouldCheck`.
-- A `Checker` is the per-pass state of a check.
-  Its caches are keyed by type identity, which is exact only within one pass,
-  so a `Checker` must not outlive its pass.
-  A process-wide cache would keep the types of every pass alive in long-running drivers
-  (`gopls`, golangci-lint daemons),
-  and a string key cannot tell apart local types of different functions which share a name.
-- The declaration check of `sensitivefields` (the walk for every struct field) is off by default:
-  it reports latent paths which nothing prints, and golangci-lint does not accept detectors.
-  `-detect-fields` (`Config.DetectFields`) turns it on;
-  the `-require-*` levels do not depend on it.
-- With `-debug-types` the classification of each safe type is printed to stderr once.
-  The key is the whole line, which includes the type arguments,
-  so instances of one generic type with different classification are all printed,
-  while the same type seen in several packages is printed only once.
-  The configuration is built once, so all packages share one set of printed lines.
-- The golangci-lint plugin has no skip-tests, skip-generated and debug-types settings:
-  golangci-lint excludes tests and generated files with `linters.exclusions`,
-  and writing to stderr does not fit it.
-  The settings keys match the flags of the binary,
-  but the lists are YAML lists instead of comma-separated strings.

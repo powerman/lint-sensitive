@@ -516,7 +516,7 @@ func TestDebugFlag(t *testing.T) {
 		types.NewStruct(nil, nil),
 		nil,
 	)
-	// Add a Format method so classify sets fmtFormatter = true.
+	// Add a Format method so Classify sets FmtFormatter.
 	recv := types.NewVar(token.NoPos, testPkg, "", named)
 	params := types.NewTuple(
 		types.NewVar(token.NoPos, nil, "s", fmtStateType),
@@ -567,7 +567,7 @@ func TestDebugFlag(t *testing.T) {
 	}
 }
 
-// TestDebugDedup verifies that classify prints at most one debug line per
+// TestDebugDedup verifies that Classify prints at most one debug line per
 // logical type, even when called with different *types.Named objects
 // representing the same type (which happens when the same type is analyzed
 // in different packages, each with its own *types.Named pointer).
@@ -611,7 +611,7 @@ func TestDebugDedup(t *testing.T) {
 		),
 	))
 
-	// Collect debug output from two classify calls with different *types.Named.
+	// Collect debug output from two Classify calls with different *types.Named.
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	c := NewChecker(NewMatcher(Config{DebugTypes: true, Types: []PackageType{{Pkg: "example.com/testdedup", Name: "MyType"}}}))
@@ -692,14 +692,14 @@ func TestDebugDedupInstances(t *testing.T) {
 }
 
 // fmtStateType is a stand-in for fmt.State.
-// hasMethod recognizes it by package path and name only, so no real fmt import is needed.
+// HasMethod recognizes it by package path and name only, so no real fmt import is needed.
 var fmtStateType = types.NewNamed(
 	types.NewTypeName(token.NoPos, types.NewPackage("fmt", "fmt"), "State", nil),
 	types.NewInterfaceType(nil, nil),
 	nil,
 )
 
-// TestHasMethod verifies that hasMethod accepts only methods with the signature
+// TestHasMethod verifies that HasMethod accepts only methods with the signature
 // of the corresponding fmt/encoding interface method
 // and only those in the method set of the given type.
 func TestHasMethod(t *testing.T) {
@@ -807,7 +807,7 @@ type PromotedFromPtrEmbed struct{ PtrRecv }
 	}
 }
 
-// TestClassifyStructuralPublic verifies that classify ignores the fields listed in Config.Public
+// TestClassifyStructuralPublic verifies that Classify ignores the fields listed in Config.Public
 // in the structural check of that type only.
 func TestClassifyStructuralPublic(t *testing.T) {
 	t.Parallel()
@@ -886,7 +886,7 @@ func TestIsOpaqueStruct(t *testing.T) {
 	}
 }
 
-// TestClassifyOpaquePublic verifies that classify ignores public fields
+// TestClassifyOpaquePublic verifies that Classify ignores public fields
 // in the opaque check even if they are exported or embedded.
 func TestClassifyOpaquePublic(t *testing.T) {
 	t.Parallel()

@@ -14,7 +14,7 @@ import (
 // reliabilityTypes is testTypes without fakeplayground, which no reliability testdata uses.
 var reliabilityTypes = []string{"fakesensitive", "fakesecrecy.Secret", "fakelogfusc", "fakeconceal.Text", "fakeconceal.Bytes", "fakecamo"}
 
-// testData returns the directory of the test packages, which is shared with the analyzers.
+// testData returns the directory of the test packages, which is shared with the checks.
 func testData(t *testing.T) string {
 	t.Helper()
 

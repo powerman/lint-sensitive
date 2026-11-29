@@ -42,8 +42,9 @@ func cloneLists(m map[string][]string) map[string][]string {
 	return res
 }
 
-// TestData returns the directory of the test packages (testdata/src of internal/vibecode),
-// which all the checks share, because they use the same fake types.
+// TestData returns the testdata directory of internal/vibecode,
+// whose src holds the test packages which all the checks share,
+// because they use the same fake types.
 // It must be called from a test of a direct subpackage of internal/vibecode.
 func TestData(tb testing.TB) string {
 	tb.Helper()

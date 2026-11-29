@@ -95,7 +95,7 @@ type Matcher struct {
 }
 
 // Checker is the per-pass state of the checks which classify safe types.
-// A Checker must not outlive its pass, see ARCHITECTURE.md ("Lifecycle and configuration").
+// A Checker must not outlive its pass, see AGENTS.md ("Lifecycle and configuration").
 type Checker struct {
 	Matcher
 

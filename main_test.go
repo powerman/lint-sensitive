@@ -151,7 +151,7 @@ func runExample(t *testing.T, checks, absent []diagCheck, flags ...string) {
 // parsed by the real binary produce their diagnostics.
 // The example types satisfy the GoString and String levels,
 // so -require-gostring and -require-string are covered
-// only by analyzer.TestRunFlag.
+// only by the tests of analyzer and sensitivefields.
 func TestReliabilityFlagsEndToEnd(t *testing.T) {
 	t.Parallel()
 

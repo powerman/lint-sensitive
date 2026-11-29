@@ -10,7 +10,7 @@ import (
 
 // wantDefaultPackages and wantDefaultTypes are the expected classification of
 // defaultTypes into package-only and type-qualified entries. They are spelled out
-// independently of parseTypeEntry (rather than re-deriving them with the same parse rule)
+// independently of vibecode.ParseTypeEntry (rather than re-deriving them with the same parse rule)
 // so the tests can catch a misclassified or malformed default entry.
 // Keep in sync with defaultTypes in analyzer.go; the guard in TestVibecodeConfigDefaults
 // fails if a default is added or removed without updating these.
@@ -209,7 +209,7 @@ func TestVibecodeConfigPublic(t *testing.T) {
 	}
 }
 
-// TestNewConfigs verifies that every setting of Config reaches the analyzer which uses it.
+// TestNewConfigs verifies that every setting of Config reaches the check which uses it.
 func TestNewConfigs(t *testing.T) {
 	t.Parallel()
 

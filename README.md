@@ -506,4 +506,5 @@ Running both is reasonable.
 
 ## AI usage
 
-lint-sensitive is developed with AI coding agents (Claude Code).
+Developed with AI coding agents.
+The code in `internal/vibecode/` is not carefully reviewed by a human.

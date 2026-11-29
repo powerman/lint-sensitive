@@ -34,8 +34,10 @@ type Public string
 // Fields 7-11 use [sensitive.Ref], [sensitive.Handle], [secret.Text], [secretv3.Text]
 // and [camo.Secret]
 // which protect against fmt reflection — also NOT flagged.
-// When printed via fmt, all raw values leak because reflection on unexported
-// fields bypasses Stringer/Formatter.
+// Printed with %v, fields 1, 3 and 5 leak their raw values,
+// because reflection on unexported fields bypasses Stringer/Formatter.
+// The pointers in fields 2 and 4 print as addresses under %v,
+// but leak under a verb like %s.
 type leakDemo struct {
 	playground  playgroundSensitive.String // leak:
 	secrecy     *secrecy.Secret[string]    // leak:
@@ -59,14 +61,14 @@ type innerStruct struct {
 
 // leakViaPointer demonstrates the second kind of leak:
 // an exported pointer to a compound type (struct).
-// fmt triggers badVerb on the non-Formatter *innerStruct pointer,
+// Under a verb like %s, fmt triggers badVerb on the non-Formatter *innerStruct pointer,
 // dereferences the struct, and accesses unexported fields without Format().
 type leakViaPointer struct {
 	P *innerStruct // exported pointer to compound → badVerb dereferences it
 }
 
 func main() {
-	// Unexported field leak: all sensitive field values are printed raw.
+	// Unexported field leak: the sensitive values which are not behind a pointer are printed raw.
 	fmt.Println(leakDemo{
 		playground:  "value protected by go-playground/sensitive.String",
 		secrecy:     secrecy.NewSecret("value protected by negrel/secrecy.Secret"),
@@ -81,7 +83,8 @@ func main() {
 		camo:        camo.Obscure("value protected by camo.Secret"),
 	})
 
-	// Pointer-to-compound leak: exported pointer field dereferences and leaks.
+	// Pointer-to-compound leak: %v prints the pointer as an address,
+	// but %s would dereference it and leak; -detect-fields reports the field.
 	fmt.Println(leakViaPointer{
 		P: &innerStruct{
 			secret: "value protected by go-playground/sensitive.String",
