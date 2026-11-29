@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-11-29
+
+### 📚 Documentation
+
+- **(readme)** Add AI usage section by @powerman in [49a4109]
+- Add AGENTS.md and update other docs by @powerman in [c79e3f1]
+
+[0.9.0]: https://github.com/powerman/lint-sensitive/compare/v0.8.0..v0.9.0
+[49a4109]: https://github.com/powerman/lint-sensitive/commit/49a4109898616d78bb637428e282b088c54eb9c1
+[c79e3f1]: https://github.com/powerman/lint-sensitive/commit/c79e3f1e890bc1e66ab672cd6e8da66f07604bc0
+
 ## [0.8.0] - 2026-11-24
 
 ### 🚀 Added
