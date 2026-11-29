@@ -1,12 +1,13 @@
-package analyzer
+// Package fmtparse parses format strings of the fmt package.
+package fmtparse
 
 import "unicode/utf8"
 
-// fmtOp is one operation of a format string which consumes an argument.
-type fmtOp struct {
-	verb  rune // 'v', 's', …; never '%'
-	sharp bool // The '#' flag.
-	arg   int  // Index into the variadic arguments.
+// Op is one operation of a format string which consumes an argument.
+type Op struct {
+	Verb  rune // 'v', 's', …; never '%'
+	Sharp bool // The '#' flag.
+	Arg   int  // Index into the variadic arguments.
 }
 
 const (
@@ -17,16 +18,16 @@ const (
 	minIndexLen = 3
 )
 
-// parseFormat returns the operations of format in order,
+// Parse returns the operations of format in order,
 // skipping width and precision '*' arguments (they consume an argument but print nothing).
 // An operation whose argument index is bad (e.g. "%[x]d") is skipped.
 //
 // It repeats doPrintf of the fmt package for a call with enough arguments,
 // so an operation whose index is beyond the arguments of a real call must be ignored by the caller.
 // It is checked against fmt itself, see FuzzParseFormat.
-func parseFormat(format string) []fmtOp {
+func Parse(format string) []Op {
 	p := &fmtParser{format: format}
-	var ops []fmtOp
+	var ops []Op
 	for {
 		for p.i < len(format) && format[p.i] != '%' {
 			p.i++
@@ -39,14 +40,14 @@ func parseFormat(format string) []fmtOp {
 		if !hasVerb {
 			return ops
 		}
-		if op.verb != '%' && p.good {
+		if op.Verb != '%' && p.good {
 			ops = append(ops, op)
 			p.argNum++
 		}
 	}
 }
 
-// fmtParser is the state of parseFormat, the same as in doPrintf.
+// fmtParser is the state of Parse, the same as in doPrintf.
 type fmtParser struct {
 	format     string
 	i          int  // The next byte of format.
@@ -57,7 +58,7 @@ type fmtParser struct {
 
 // operation parses the operation which follows '%'.
 // The second result is false when the format ends before the verb.
-func (p *fmtParser) operation() (fmtOp, bool) {
+func (p *fmtParser) operation() (Op, bool) {
 	p.good = true
 	sharp := p.flags()
 	p.index()
@@ -67,11 +68,11 @@ func (p *fmtParser) operation() (fmtOp, bool) {
 		p.index()
 	}
 	if p.i >= len(p.format) {
-		return fmtOp{}, false
+		return Op{}, false
 	}
 	verb, size := utf8.DecodeRuneInString(p.format[p.i:])
 	p.i += size
-	return fmtOp{verb: verb, sharp: sharp, arg: p.argNum}, true
+	return Op{Verb: verb, Sharp: sharp, Arg: p.argNum}, true
 }
 
 // flags skips the flags and reports whether one of them is '#'.

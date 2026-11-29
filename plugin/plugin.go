@@ -55,7 +55,7 @@ func New(settings any) (register.LinterPlugin, error) {
 }
 
 func (p *plugin) BuildAnalyzers() ([]*analysis.Analyzer, error) {
-	return analyzer.New(p.cfg), nil
+	return analyzer.New(p.cfg)
 }
 
 func (*plugin) GetLoadMode() string {

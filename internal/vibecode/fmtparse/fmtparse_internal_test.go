@@ -1,4 +1,4 @@
-package analyzer
+package fmtparse
 
 import (
 	"fmt"
@@ -10,51 +10,51 @@ import (
 	"unicode/utf8"
 )
 
-// parseFormatCases are hand-written cases for every rule of doPrintf which parseFormat repeats.
+// parseFormatCases are hand-written cases for every rule of doPrintf which Parse repeats.
 var parseFormatCases = []struct { // Const.
 	name   string
 	format string
-	want   []fmtOp
+	want   []Op
 }{
 	{"empty", "", nil},
 	{"no verbs", "text", nil},
-	{"simple", "%v", []fmtOp{{'v', false, 0}}},
-	{"two", "%s and %d", []fmtOp{{'s', false, 0}, {'d', false, 1}}},
-	{"percent consumes no argument", "%% %v", []fmtOp{{'v', false, 0}}},
-	{"percent before verb", "%%%v", []fmtOp{{'v', false, 0}}},
-	{"sharp flag", "%#v", []fmtOp{{'v', true, 0}}},
-	{"sharp flag of another verb", "%#x", []fmtOp{{'x', true, 0}}},
-	{"other flags", "%+v %-5s % d %05d", []fmtOp{
+	{"simple", "%v", []Op{{'v', false, 0}}},
+	{"two", "%s and %d", []Op{{'s', false, 0}, {'d', false, 1}}},
+	{"percent consumes no argument", "%% %v", []Op{{'v', false, 0}}},
+	{"percent before verb", "%%%v", []Op{{'v', false, 0}}},
+	{"sharp flag", "%#v", []Op{{'v', true, 0}}},
+	{"sharp flag of another verb", "%#x", []Op{{'x', true, 0}}},
+	{"other flags", "%+v %-5s % d %05d", []Op{
 		{'v', false, 0}, {'s', false, 1}, {'d', false, 2}, {'d', false, 3},
 	}},
-	{"flags in any order", "%0#+- x", []fmtOp{{'x', true, 0}}},
-	{"width and precision", "%5.2f", []fmtOp{{'f', false, 0}}},
-	{"precision without number", "%.f", []fmtOp{{'f', false, 0}}},
-	{"explicit index", "%[2]s", []fmtOp{{'s', false, 1}}},
-	{"index continues", "%[2]s %s", []fmtOp{{'s', false, 1}, {'s', false, 2}}},
-	{"index back", "%[3]s %[1]s %s", []fmtOp{{'s', false, 2}, {'s', false, 0}, {'s', false, 1}}},
-	{"star width", "%*d", []fmtOp{{'d', false, 1}}},
-	{"star precision", "%.*f", []fmtOp{{'f', false, 1}}},
-	{"star both", "%*.*f", []fmtOp{{'f', false, 2}}},
-	{"indexed star", "%[2]*d", []fmtOp{{'d', false, 2}}},
-	{"indexed star and verb index", "%[2]*[1]d", []fmtOp{{'d', false, 0}}},
-	{"indexed precision star", "%.[2]*[1]f", []fmtOp{{'f', false, 0}}},
-	{"all indexes", "%[3]*.[2]*[1]f", []fmtOp{{'f', false, 0}}},
-	{"bad index is skipped", "%[x]d %s", []fmtOp{{'s', false, 0}}},
-	{"zero index is skipped", "%[0]d %s", []fmtOp{{'s', false, 0}}},
-	{"unclosed index is skipped", "%[1d %s", []fmtOp{{'s', false, 0}}},
+	{"flags in any order", "%0#+- x", []Op{{'x', true, 0}}},
+	{"width and precision", "%5.2f", []Op{{'f', false, 0}}},
+	{"precision without number", "%.f", []Op{{'f', false, 0}}},
+	{"explicit index", "%[2]s", []Op{{'s', false, 1}}},
+	{"index continues", "%[2]s %s", []Op{{'s', false, 1}, {'s', false, 2}}},
+	{"index back", "%[3]s %[1]s %s", []Op{{'s', false, 2}, {'s', false, 0}, {'s', false, 1}}},
+	{"star width", "%*d", []Op{{'d', false, 1}}},
+	{"star precision", "%.*f", []Op{{'f', false, 1}}},
+	{"star both", "%*.*f", []Op{{'f', false, 2}}},
+	{"indexed star", "%[2]*d", []Op{{'d', false, 2}}},
+	{"indexed star and verb index", "%[2]*[1]d", []Op{{'d', false, 0}}},
+	{"indexed precision star", "%.[2]*[1]f", []Op{{'f', false, 0}}},
+	{"all indexes", "%[3]*.[2]*[1]f", []Op{{'f', false, 0}}},
+	{"bad index is skipped", "%[x]d %s", []Op{{'s', false, 0}}},
+	{"zero index is skipped", "%[0]d %s", []Op{{'s', false, 0}}},
+	{"unclosed index is skipped", "%[1d %s", []Op{{'s', false, 0}}},
 	// The index of a bad operation still moves the next argument.
-	{"index with width is skipped", "%[2]3d %s", []fmtOp{{'s', false, 1}}},
-	{"index with precision is skipped", "%[2].3d %s", []fmtOp{{'s', false, 1}}},
-	{"width before index", "%3[2]d", []fmtOp{{'d', false, 1}}},
-	{"trailing percent", "%v %", []fmtOp{{'v', false, 0}}},
-	{"flags without verb", "%v %#5", []fmtOp{{'v', false, 0}}},
-	{"dot is the verb at the end", "%.", []fmtOp{{'.', false, 0}}},
-	{"unknown verb", "%y", []fmtOp{{'y', false, 0}}},
-	{"bang verb", "%!", []fmtOp{{'!', false, 0}}},
-	{"multibyte verb", "%é", []fmtOp{{'é', false, 0}}},
-	{"wrap", "%w", []fmtOp{{'w', false, 0}}},
-	{"type and pointer", "%T %p", []fmtOp{{'T', false, 0}, {'p', false, 1}}},
+	{"index with width is skipped", "%[2]3d %s", []Op{{'s', false, 1}}},
+	{"index with precision is skipped", "%[2].3d %s", []Op{{'s', false, 1}}},
+	{"width before index", "%3[2]d", []Op{{'d', false, 1}}},
+	{"trailing percent", "%v %", []Op{{'v', false, 0}}},
+	{"flags without verb", "%v %#5", []Op{{'v', false, 0}}},
+	{"dot is the verb at the end", "%.", []Op{{'.', false, 0}}},
+	{"unknown verb", "%y", []Op{{'y', false, 0}}},
+	{"bang verb", "%!", []Op{{'!', false, 0}}},
+	{"multibyte verb", "%é", []Op{{'é', false, 0}}},
+	{"wrap", "%w", []Op{{'w', false, 0}}},
+	{"type and pointer", "%T %p", []Op{{'T', false, 0}, {'p', false, 1}}},
 }
 
 func TestParseFormat(t *testing.T) {
@@ -64,8 +64,8 @@ func TestParseFormat(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := parseFormat(tc.format); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("parseFormat(%q) = %v, want %v", tc.format, got, tc.want)
+			if got := Parse(tc.format); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Parse(%q) = %v, want %v", tc.format, got, tc.want)
 			}
 		})
 	}
@@ -111,12 +111,12 @@ var oracleArgs = sync.OnceValue(func() []any {
 const maxOracleLen = 40
 
 // fmtRecords returns the operations which real fmt performs on format.
-func fmtRecords(format string) []fmtOp {
+func fmtRecords(format string) []Op {
 	// Every byte of the format consumes at most one argument after the highest index.
 	out := fmt.Sprintf(format, oracleArgs()[:maxNumber(format)+len(format)+1]...)
 	// Arguments which the format did not use are printed after this marker.
 	out, _, _ = strings.Cut(out, "%!(EXTRA ")
-	var res []fmtOp
+	var res []Op
 	for i, part := range strings.Split(out, "\x00") {
 		if i%2 == 0 { // Text of the format, not a record.
 			continue
@@ -124,24 +124,24 @@ func fmtRecords(format string) []fmtOp {
 		fields := strings.SplitN(part, "\x01", 3)
 		arg, _ := strconv.Atoi(fields[0])
 		verb, _ := utf8.DecodeRuneInString(fields[1])
-		res = append(res, fmtOp{verb: verb, sharp: fields[2] == "true", arg: arg})
+		res = append(res, Op{Verb: verb, Sharp: fields[2] == "true", Arg: arg})
 	}
 	return res
 }
 
-// wantRecords returns the operations of parseFormat which call Format.
+// wantRecords returns the operations of Parse which call Format.
 // %T and %p are handled by fmt itself, and %w is bad outside of Errorf.
-func wantRecords(format string) []fmtOp {
-	var res []fmtOp
-	for _, op := range parseFormat(format) {
-		if op.verb != 'T' && op.verb != 'p' && op.verb != 'w' {
+func wantRecords(format string) []Op {
+	var res []Op
+	for _, op := range Parse(format) {
+		if op.Verb != 'T' && op.Verb != 'p' && op.Verb != 'w' {
 			res = append(res, op)
 		}
 	}
 	return res
 }
 
-// checkAgainstFmt reports a difference between parseFormat and real fmt for format.
+// checkAgainstFmt reports a difference between Parse and real fmt for format.
 // It is not applicable to a format which fmt cannot print by a Formatter
 // (it contains a byte which separates the records) or which has a too long index.
 func checkAgainstFmt(t *testing.T, format string) {
@@ -151,7 +151,7 @@ func checkAgainstFmt(t *testing.T, format string) {
 		return
 	}
 	if got, want := fmtRecords(format), wantRecords(format); !reflect.DeepEqual(got, want) {
-		t.Errorf("format %q: fmt performed %v, parseFormat found %v", format, got, want)
+		t.Errorf("format %q: fmt performed %v, Parse found %v", format, got, want)
 	}
 }
 
@@ -181,7 +181,7 @@ func longNumber(format string) bool {
 	return false
 }
 
-// TestParseFormatMatchesFmt compares parseFormat with real fmt on every short format.
+// TestParseFormatMatchesFmt compares Parse with real fmt on every short format.
 func TestParseFormatMatchesFmt(t *testing.T) {
 	t.Parallel()
 

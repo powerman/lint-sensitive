@@ -1,4 +1,4 @@
-package analyzer
+package vibecode
 
 import (
 	"encoding/hex"
@@ -13,13 +13,13 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/powerman/lint-sensitive/analyzer/testdata/oracle"
+	"github.com/powerman/lint-sensitive/internal/vibecode/testdata/oracle"
 )
 
-const oraclePkg = "github.com/powerman/lint-sensitive/analyzer/testdata/oracle"
+const oraclePkg = "github.com/powerman/lint-sensitive/internal/vibecode/testdata/oracle"
 
 // oracleVerbs are the verbs which the oracle prints every shape with.
-var oracleVerbs = []fmtVerb{ // Const.
+var oracleVerbs = []Verb{ // Const.
 	{'v', false},
 	{'v', true},
 	{'s', false},
@@ -82,19 +82,19 @@ func printedLeak(out string) bool {
 }
 
 // oraclePrint prints v with the verb the way fmt does it for an operation of Printf or Errorf.
-func oraclePrint(v any, verb fmtVerb) string {
+func oraclePrint(v any, verb Verb) string {
 	format := "%"
-	if verb.sharp {
+	if verb.Sharp {
 		format += "#"
 	}
-	format += string(verb.verb)
-	if verb.verb == 'w' {
+	format += string(verb.Rune)
+	if verb.Rune == 'w' {
 		return fmt.Errorf(format, v).Error() //nolint:err113 // The oracle prints, not wraps.
 	}
 	return fmt.Sprintf(format, v)
 }
 
-// TestLeaksAsArgMatchesFmt checks the leak decision of leaksAsArg against real fmt:
+// TestLeaksAsArgMatchesFmt checks the leak decision of LeaksAsArg against real fmt:
 // every shape printed with every verb must leak in the analyzer if and only if it leaks in fmt.
 func TestLeaksAsArgMatchesFmt(t *testing.T) {
 	t.Parallel()
@@ -103,11 +103,11 @@ func TestLeaksAsArgMatchesFmt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{NoDefaultTypes: true}
+	var cfg Config
 	for _, name := range oracle.SafeNames {
-		cfg.Types = append(cfg.Types, oraclePkg+"."+name)
+		cfg.Types = append(cfg.Types, PackageType{Pkg: oraclePkg, Name: name})
 	}
-	c := newChecker(newMatcher(cfg))
+	c := NewChecker(NewMatcher(cfg))
 
 	var mismatches, total int
 	for _, shape := range oracleShapes() {
@@ -116,19 +116,19 @@ func TestLeaksAsArgMatchesFmt(t *testing.T) {
 			t.Fatalf("shape %s: type %q: %v", shape.Name, shape.Type, err)
 		}
 		got := pathPrefix.ReplaceAllString(fmt.Sprintf("%T", shape.Value), "")
-		if want := shortTypeString(tv.Type); got != want {
+		if want := ShortTypeString(tv.Type); got != want {
 			t.Fatalf("shape %s: the value has type %s, the source type is %s", shape.Name, got, want)
 		}
 
 		for _, verb := range oracleVerbs {
-			var path []walkStep
+			var path []WalkStep
 			want := printedLeak(oraclePrint(shape.Value, verb))
-			got, _ := c.leaksAsArg(tv.Type, verb, &path)
+			got, _ := c.LeaksAsArg(tv.Type, verb, &path)
 			total++
 			if got != want {
 				mismatches++
 				t.Errorf("%s with %%%s%c: analyzer says leak=%v, fmt printed %q",
-					shape.Name, map[bool]string{true: "#", false: ""}[verb.sharp], verb.verb, got,
+					shape.Name, map[bool]string{true: "#", false: ""}[verb.Sharp], verb.Rune, got,
 					oraclePrint(shape.Value, verb))
 			}
 		}

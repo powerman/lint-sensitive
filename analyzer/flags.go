@@ -1,9 +1,7 @@
 package analyzer
 
 import (
-	"errors"
 	"flag"
-	"reflect"
 	"strings"
 	"sync"
 
@@ -13,49 +11,49 @@ import (
 
 // NewFlagAnalyzers returns the analyzers of the lint-sensitive binary:
 // sensitive, sensitivefields, sensitiveprint and sensitivefmt.
-// The first one registers the -sensitive.* flags
-// and passes the resulting configuration to the others via Requires.
+// The first one registers the -sensitive.* flags,
+// and when it runs it fills the configuration of the others from them
+// (the flags are not parsed yet when the analyzers are created,
+// but are before any analyzer runs);
+// the others require it, so they fail if the configuration is invalid.
+// The configuration is built once, when the first analyzer runs,
+// so changing the flags afterwards, e.g. with [flag.FlagSet.Set],
+// does not affect a set which has already run:
+// create a new set instead.
 // The -sensitive.detect-fields, -sensitive.require-* and -sensitive.debug flags
 // affect only sensitivefields.
 // Each call returns an independent set.
 func NewFlagAnalyzers() []*analysis.Analyzer {
+	as, _ := newFlagAnalyzers()
+	return as
+}
+
+// newFlagAnalyzers is [NewFlagAnalyzers] which also returns the configuration of the analyzers.
+func newFlagAnalyzers() ([]*analysis.Analyzer, *configs) {
 	var (
 		cfg           Config
 		types, public string
-		printed       sync.Map // Shared by the matchers built for every package.
+		c             configs
+		once          sync.Once
+		err           error
 	)
 	fa := &analysis.Analyzer{
-		Name:       "sensitive",
-		Doc:        "shared configuration for sensitive-value analyzers",
-		ResultType: reflect.TypeFor[matcher](),
+		Name: "sensitive",
+		Doc:  "shared configuration for sensitive-value analyzers",
 	}
 	registerFlags(&fa.Flags, &cfg, &types, &public)
 	fa.Run = func(*analysis.Pass) (any, error) {
-		c := cfg
-		c.Types = splitCSV(types)
-		c.PublicFields = splitCSV(public)
-		m := newMatcher(c)
-		if m.err != nil {
-			return nil, m.err
-		}
-		m.debugPrinted = &printed
-		return m, nil
+		// The configuration is the same for every package, so it is built once.
+		once.Do(func() {
+			cfg.Types = splitCSV(types)
+			cfg.PublicFields = splitCSV(public)
+			c, err = newConfigs(cfg)
+		})
+		return nil, err
 	}
-	get := func(pass *analysis.Pass) (matcher, error) {
-		m, ok := pass.ResultOf[fa].(matcher)
-		if !ok {
-			return matcher{}, errNoMatcher
-		}
-		return m, nil
-	}
-	req := []*analysis.Analyzer{inspect.Analyzer, fa}
-	return []*analysis.Analyzer{
-		fa, newFieldsAnalyzer(req, get), newPrintAnalyzer(req, get),
-		newFormatAnalyzer(req, get),
-	}
+	requires := []*analysis.Analyzer{inspect.Analyzer, fa}
+	return append([]*analysis.Analyzer{fa}, newAnalyzers(requires, &c)...), &c
 }
-
-var errNoMatcher = errors.New("sensitive analyzer result is not a matcher")
 
 // registerFlags binds the flags to the fields of cfg,
 // so a typo in a flag name cannot silently disconnect a flag from its Config field.

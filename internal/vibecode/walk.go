@@ -1,21 +1,25 @@
-package analyzer
+package vibecode
 
 import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"slices"
+
+	"golang.org/x/tools/go/analysis"
 )
 
-// disableFactor records the first factor on the path
+// DisableFactor records the first factor on the path
 // that disables [Formatter]/[Stringer]/[GoStringer] interface dispatch.
-type disableFactor struct {
-	kind string // one of the factor* constants
-	name string // field name or pointer type description
+type DisableFactor struct {
+	Kind string // one of the Factor* constants
+	Name string // field name or pointer type description
 }
 
+// Kinds of DisableFactor.
 const (
-	factorUnexportedField     = "unexportedField"
-	factorNonFormatterPointer = "nonFormatterPointer"
+	FactorUnexportedField     = "unexportedField"
+	FactorNonFormatterPointer = "nonFormatterPointer"
 )
 
 // printMode is how fmt prints the values which walk reaches, see ARCHITECTURE.md ("The walk").
@@ -32,7 +36,7 @@ const (
 // the verb is kept in stateErroring for that reason only.
 type printState struct {
 	mode printMode
-	verb fmtVerb
+	verb Verb
 }
 
 // walkKey is the memoization key of walk.
@@ -41,34 +45,58 @@ type walkKey struct {
 	st printState
 }
 
-// walkStep is one hop of the path which walk found from a checked field to a leaking safe type.
-type walkStep struct {
-	pos  token.Pos // May be token.NoPos or unresolvable, e.g. for types without a declaration.
-	desc string
+// WalkStep is one hop of the path which walk found from a checked field to a leaking safe type.
+type WalkStep struct {
+	Pos  token.Pos // May be token.NoPos or unresolvable, e.g. for types without a declaration.
+	Desc string
 }
 
-// shortTypeString formats t with package names instead of package paths.
-func shortTypeString(t types.Type) string {
+// ShortTypeString formats t with package names instead of package paths.
+func ShortTypeString(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
 }
 
+// RelatedInformation converts the path found by walk into diagnostic's related entries.
+// Entries go from the outermost hop (right below the reported field) to the safe type.
+// Hops without a resolvable position are dropped:
+// positions of types from other packages are not always available.
+func RelatedInformation(fset *token.FileSet, path []WalkStep) []analysis.RelatedInformation {
+	var related []analysis.RelatedInformation
+	for _, s := range slices.Backward(path) {
+		if posn := fset.Position(s.Pos); !posn.IsValid() {
+			continue
+		}
+		related = append(related, analysis.RelatedInformation{Pos: s.Pos, Message: s.Desc})
+	}
+	return related
+}
+
+// FieldLeaks reports whether fmt can print the content of a safe type through the field f
+// of a struct, whatever verb the caller uses.
+// The disable factor and the path are described at [Checker.walk].
+func (c *Checker) FieldLeaks(f *types.Var) (leaks bool, factor *DisableFactor, path []WalkStep) {
+	st, factor := enterField(f, printState{mode: stateClean}, &DisableFactor{})
+	leaks = c.walk(f.Type(), st, make(map[walkKey]bool), factor, &path)
+	return leaks, factor, path
+}
+
 // fieldStep describes the struct field on a leaking path.
-func fieldStep(f *types.Var) walkStep {
+func fieldStep(f *types.Var) WalkStep {
 	kind := "field"
 	if !f.Exported() {
 		kind = "unexported field"
 	}
-	return walkStep{
-		pos:  f.Pos(),
-		desc: fmt.Sprintf("%s %q of type %s", kind, f.Name(), shortTypeString(f.Type())),
+	return WalkStep{
+		Pos:  f.Pos(),
+		Desc: fmt.Sprintf("%s %q of type %s", kind, f.Name(), ShortTypeString(f.Type())),
 	}
 }
 
 // leakStep describes the safe type at the end of a leaking path.
-func leakStep(named *types.Named) walkStep {
-	return walkStep{
-		pos:  named.Obj().Pos(),
-		desc: "safe type " + shortTypeString(named),
+func leakStep(named *types.Named) WalkStep {
+	return WalkStep{
+		Pos:  named.Obj().Pos(),
+		Desc: "safe type " + ShortTypeString(named),
 	}
 }
 
@@ -83,7 +111,7 @@ func leakStep(named *types.Named) walkStep {
 // When walk returns true, path receives the hops of the leaking path
 // ordered from the innermost (the safe type) to the outermost,
 // excluding the walked type itself.
-func (c *checker) walk(t types.Type, st printState, visited map[walkKey]bool, factorAt *disableFactor, path *[]walkStep) bool {
+func (c *Checker) walk(t types.Type, st printState, visited map[walkKey]bool, factorAt *DisableFactor, path *[]WalkStep) bool {
 	t = types.Unalias(t)
 	if _, isPtr := t.Underlying().(*types.Pointer); !isPtr && c.wrapsNonError(t, st) {
 		st.mode = stateErroring
@@ -93,7 +121,7 @@ func (c *checker) walk(t types.Type, st printState, visited map[walkKey]bool, fa
 		return false
 	}
 
-	if named, ok := c.sensitiveNamed(t); ok {
+	if named, ok := c.SensitiveNamed(t); ok {
 		return c.walkSafe(named, st, path)
 	}
 
@@ -126,14 +154,14 @@ func (c *checker) walk(t types.Type, st printState, visited map[walkKey]bool, fa
 // Otherwise, if it implements any of them
 // AND has no structural protection, its content leaks.
 // With a known verb, fmt interfaces are enabled only for the methods which serve that verb.
-func (c *checker) walkSafe(named *types.Named, st printState, path *[]walkStep) bool {
-	cls := c.classify(named)
+func (c *Checker) walkSafe(named *types.Named, st printState, path *[]WalkStep) bool {
+	cls := c.Classify(named)
 	exposed := st.mode != stateClean || st.verb.known() && !c.fires(named, st)
 	// The declaration check does not report a type without fmt methods,
 	// but a call which prints such a value does leak it.
 	leaks := exposed &&
-		(cls.fmtFormatter || cls.fmtStringer || cls.fmtGoStringer || st.verb.known()) &&
-		!cls.structurallySafe
+		(cls.FmtFormatter || cls.FmtStringer || cls.FmtGoStringer || st.verb.known()) &&
+		!cls.StructurallySafe
 	if leaks {
 		*path = append(*path, leakStep(named))
 	}
@@ -141,8 +169,8 @@ func (c *checker) walkSafe(named *types.Named, st printState, path *[]walkStep) 
 }
 
 // walkStruct is walk for the struct type u.
-func (c *checker) walkStruct(u *types.Struct, st printState,
-	visited map[walkKey]bool, factorAt *disableFactor, path *[]walkStep,
+func (c *Checker) walkStruct(u *types.Struct, st printState,
+	visited map[walkKey]bool, factorAt *DisableFactor, path *[]WalkStep,
 ) bool {
 	for f := range u.Fields() {
 		fst, factor := enterField(f, st, factorAt)
@@ -163,22 +191,22 @@ func (c *checker) walkStruct(u *types.Struct, st printState,
 // of a struct which fmt prints in the state st with the factor factorAt.
 // An unexported field turns methods off,
 // and becomes the factor unless the path already has one.
-func enterField(f *types.Var, st printState, factorAt *disableFactor) (printState, *disableFactor) {
+func enterField(f *types.Var, st printState, factorAt *DisableFactor) (printState, *DisableFactor) {
 	if f.Exported() {
 		return st, factorAt
 	}
 	if st.mode == stateClean {
 		st.mode = stateNoMethods
 	}
-	if factorAt.kind == "" {
-		factorAt = &disableFactor{kind: factorUnexportedField, name: f.Name()}
+	if factorAt.Kind == "" {
+		factorAt = &DisableFactor{Kind: FactorUnexportedField, Name: f.Name()}
 	}
 	return st, factorAt
 }
 
 // walkNamed is walk for the named type u which is not a safe type.
-func (c *checker) walkNamed(u *types.Named, st printState,
-	visited map[walkKey]bool, factorAt *disableFactor, path *[]walkStep,
+func (c *Checker) walkNamed(u *types.Named, st printState,
+	visited map[walkKey]bool, factorAt *DisableFactor, path *[]WalkStep,
 ) bool {
 	// A defined pointer type has no methods.
 	if p, ok := u.Underlying().(*types.Pointer); ok {
@@ -203,8 +231,8 @@ func (c *checker) walkNamed(u *types.Named, st printState,
 // walkPointer is walk for the pointer type p which fmt holds as holder:
 // p itself or a defined type whose underlying type is p.
 // The method set is always taken from holder, which is empty for a defined pointer type.
-func (c *checker) walkPointer(holder types.Type, p *types.Pointer, st printState,
-	visited map[walkKey]bool, factorAt *disableFactor, path *[]walkStep,
+func (c *Checker) walkPointer(holder types.Type, p *types.Pointer, st printState,
+	visited map[walkKey]bool, factorAt *DisableFactor, path *[]WalkStep,
 ) bool {
 	// Under badVerb every pointer below the one which caused it prints as an address.
 	if st.mode == stateErroring {
@@ -227,18 +255,18 @@ func (c *checker) walkPointer(holder types.Type, p *types.Pointer, st printState
 	// The factor is published to factorAt only when the walk leaks,
 	// otherwise it would be reported as the reason of an unrelated leak found later.
 	factor := *factorAt
-	if factor.kind == "" {
-		factor = disableFactor{kind: factorNonFormatterPointer, name: p.Elem().String()}
+	if factor.Kind == "" {
+		factor = DisableFactor{Kind: FactorNonFormatterPointer, Name: p.Elem().String()}
 	}
-	if named, ok := c.sensitiveNamed(p.Elem()); ok {
+	if named, ok := c.SensitiveNamed(p.Elem()); ok {
 		// fmt calls the methods of *T only when it holds *T itself on a clean path.
 		// Otherwise the pointer leaks if *T has a fmt method which is disabled by the path
 		// and T has no structural protection.
 		_, definedPtr := holder.(*types.Named)
-		cls := c.classify(named)
+		cls := c.Classify(named)
 		// With a known verb the methods which serve it have been checked above.
 		assumeFires := st.mode == stateClean && !definedPtr && !st.verb.known()
-		if assumeFires || !cls.ptrFmt() && !st.verb.known() || cls.structurallySafe {
+		if assumeFires || !cls.ptrFmt() && !st.verb.known() || cls.StructurallySafe {
 			return false
 		}
 		*path = append(*path, leakStep(named))
@@ -253,20 +281,20 @@ func (c *checker) walkPointer(holder types.Type, p *types.Pointer, st printState
 // pointerStep describes the hop through a pointer which fmt holds as holder.
 // A Formatter pointer gets here only where methods are off,
 // so it is not called "non-Formatter".
-func (c *checker) pointerStep(holder types.Type, p *types.Pointer) walkStep {
+func (c *Checker) pointerStep(holder types.Type, p *types.Pointer) WalkStep {
 	if named, ok := holder.(*types.Named); ok {
-		return walkStep{
-			pos: named.Obj().Pos(),
-			desc: "non-Formatter pointer type " + shortTypeString(holder) +
-				" to " + shortTypeString(p.Elem()),
+		return WalkStep{
+			Pos: named.Obj().Pos(),
+			Desc: "non-Formatter pointer type " + ShortTypeString(holder) +
+				" to " + ShortTypeString(p.Elem()),
 		}
 	}
-	step := walkStep{desc: "pointer to " + shortTypeString(p.Elem())}
-	if !c.hasMethod(holder, methodFormat) {
-		step.desc = "non-Formatter " + step.desc
+	step := WalkStep{Desc: "pointer to " + ShortTypeString(p.Elem())}
+	if !c.HasMethod(holder, MethodFormat) {
+		step.Desc = "non-Formatter " + step.Desc
 	}
 	if named, ok := types.Unalias(p.Elem()).(*types.Named); ok {
-		step.pos = named.Obj().Pos()
+		step.Pos = named.Obj().Pos()
 	}
 	return step
 }

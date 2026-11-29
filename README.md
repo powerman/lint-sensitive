@@ -302,7 +302,7 @@ package main
 
 import "github.com/powerman/lint-sensitive/analyzer"
 
-analyzers := analyzer.New(analyzer.Config{
+analyzers, err := analyzer.New(analyzer.Config{
     Types:        []string{"my/project.Internal"},
     PublicFields: []string{"my/project.Internal.ID"},
 })

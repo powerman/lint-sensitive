@@ -1,23 +1,20 @@
-package analyzer_test
+package sensitivefields_test
 
 import (
 	"slices"
 	"testing"
 
-	"github.com/powerman/lint-sensitive/analyzer"
+	"github.com/powerman/lint-sensitive/internal/vibecode"
+	"github.com/powerman/lint-sensitive/internal/vibecode/levelcheck"
+	"github.com/powerman/lint-sensitive/internal/vibecode/sensitivefields"
 )
-
-// reliabilityTypes is the set of fake test types for reliability-level tests.
-// It mirrors testTypes from analyzer_test.go but omits fakeplayground
-// (which no reliability testdata uses).
-var reliabilityTypes = []string{"fakesensitive", "fakesecrecy.Secret", "fakelogfusc", "fakeconceal.Text", "fakeconceal.Bytes", "fakecamo"}
 
 // TestRequireMarshalJSON verifies that -require-marshal-json emits diagnostics
 // for safe types that lack encoding.TextMarshaler and json.Marshaler.
 func TestRequireMarshalJSON(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes, RequireMarshalJSON: true}, "sensitivefields", "reliability_marshal_json")
+	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{MarshalJSON: true}}, "reliability_marshal_json")
 }
 
 // TestRequireMarshalText verifies that -require-marshal-text emits diagnostics
@@ -25,7 +22,7 @@ func TestRequireMarshalJSON(t *testing.T) {
 func TestRequireMarshalText(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes, RequireMarshalText: true}, "sensitivefields", "reliability_marshal_text")
+	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{MarshalText: true}}, "reliability_marshal_text")
 }
 
 // TestRequireFormat verifies that -require-format emits diagnostics
@@ -33,7 +30,7 @@ func TestRequireMarshalText(t *testing.T) {
 func TestRequireFormat(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes, RequireFormat: true}, "sensitivefields", "reliability_format")
+	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{Format: true}}, "reliability_format")
 }
 
 // TestRequireGoString verifies that -require-gostring emits
@@ -42,7 +39,7 @@ func TestRequireFormat(t *testing.T) {
 func TestRequireGoString(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes, RequireGoString: true}, "sensitivefields", "reliability_gostring")
+	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{GoString: true}}, "reliability_gostring")
 }
 
 // TestRequireString verifies that -require-string emits
@@ -51,7 +48,7 @@ func TestRequireGoString(t *testing.T) {
 func TestRequireString(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes, RequireString: true}, "sensitivefields", "reliability_string")
+	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{String: true}}, "reliability_string")
 }
 
 // TestNoReliabilityFlags verifies that without any reliability flags,
@@ -59,7 +56,7 @@ func TestRequireString(t *testing.T) {
 func TestNoReliabilityFlags(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes}, "sensitivefields", "reliability_none")
+	run(t, reliabilityTypes, sensitivefields.Config{}, "reliability_none")
 }
 
 // TestRequireFormatAlias verifies that -require-format sees a safe type
@@ -67,7 +64,7 @@ func TestNoReliabilityFlags(t *testing.T) {
 func TestRequireFormatAlias(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, analyzer.Config{Types: reliabilityTypes, RequireFormat: true}, "sensitivefields", "reliability_alias")
+	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{Format: true}}, "reliability_alias")
 }
 
 // TestRequireFormatGeneric verifies that instances of one generic safe type
@@ -76,19 +73,18 @@ func TestRequireFormatGeneric(t *testing.T) {
 	t.Parallel()
 
 	types := append(slices.Clone(reliabilityTypes), "reliability_generic.Wrap")
-	runNew(t, analyzer.Config{Types: types, RequireFormat: true}, "sensitivefields", "reliability_generic")
+	run(t, types, sensitivefields.Config{Levels: levelcheck.Config{Format: true}}, "reliability_generic")
 }
 
 // requireAll is a config with every reliability requirement enabled.
-func requireAll() analyzer.Config {
-	return analyzer.Config{
-		Types:              reliabilityTypes,
-		RequireMarshalJSON: true,
-		RequireMarshalText: true,
-		RequireFormat:      true,
-		RequireGoString:    true,
-		RequireString:      true,
-	}
+func requireAll() sensitivefields.Config {
+	return sensitivefields.Config{Levels: levelcheck.Config{
+		MarshalJSON: true,
+		MarshalText: true,
+		Format:      true,
+		GoString:    true,
+		String:      true,
+	}}
 }
 
 // TestRequirePointerForm verifies that a type used only as *T
@@ -96,7 +92,7 @@ func requireAll() analyzer.Config {
 func TestRequirePointerForm(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, requireAll(), "sensitivefields", "reliability_ptr")
+	run(t, reliabilityTypes, requireAll(), "reliability_ptr")
 }
 
 // TestRequirePointerFormMixed verifies that a value form of a type
@@ -104,7 +100,7 @@ func TestRequirePointerForm(t *testing.T) {
 func TestRequirePointerFormMixed(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, requireAll(), "sensitivefields", "reliability_ptr_mixed")
+	run(t, reliabilityTypes, requireAll(), "reliability_ptr_mixed")
 }
 
 // TestRequireValueExpr verifies that a type which is never named
@@ -112,7 +108,7 @@ func TestRequirePointerFormMixed(t *testing.T) {
 func TestRequireValueExpr(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, requireAll(), "sensitivefields", "reliability_value_expr")
+	run(t, reliabilityTypes, requireAll(), "reliability_value_expr")
 }
 
 // TestRequireRevealingMethod verifies that a method which outputs the secret
@@ -121,7 +117,7 @@ func TestRequireValueExpr(t *testing.T) {
 func TestRequireRevealingMethod(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, requireAll(), "sensitivefields", "reliability_conceal")
+	run(t, reliabilityTypes, requireAll(), "reliability_conceal")
 }
 
 // TestRequireDefinedPointerType verifies that a type used through a defined pointer type
@@ -130,7 +126,32 @@ func TestRequireRevealingMethod(t *testing.T) {
 func TestRequireDefinedPointerType(t *testing.T) {
 	t.Parallel()
 
-	runNew(t, requireAll(), "sensitivefields", "reliability_named_ptr")
-	runNew(t, requireAll(), "sensitivefields", "reliability_named_ptr_ext")
-	runNew(t, requireAll(), "sensitivefields", "reliability_named_ptr_safe")
+	run(t, reliabilityTypes, requireAll(), "reliability_named_ptr")
+	run(t, reliabilityTypes, requireAll(), "reliability_named_ptr_ext")
+	run(t, reliabilityTypes, requireAll(), "reliability_named_ptr_safe")
+}
+
+// TestSkipReliability verifies that skip-tests and skip-generated
+// also apply to the reliability-level diagnostics:
+// references in skipped files are ignored,
+// and a type referenced both there and in a regular file is reported in the regular file.
+func TestSkipReliability(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		cfg  sensitivefields.Config
+		pkg  string
+	}{
+		{"skip-tests", sensitivefields.Config{Skip: vibecode.Skip{Tests: true}}, "skiptests_reliability"},
+		{"skip-generated", sensitivefields.Config{Skip: vibecode.Skip{Generated: true}}, "skipgen_reliability"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			tc.cfg.Levels = levelcheck.Config{Format: true}
+			run(t, reliabilityTypes, tc.cfg, tc.pkg)
+		})
+	}
 }

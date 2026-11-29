@@ -1,4 +1,4 @@
-package analyzer
+package vibecode
 
 import (
 	"bytes"
@@ -9,202 +9,10 @@ import (
 	"go/types"
 	"log"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
-
-	"golang.org/x/tools/go/analysis"
 )
-
-// wantDefaultPackages and wantDefaultTypes are the expected classification of
-// defaultTypes into package-only and type-qualified entries. They are spelled out
-// independently of addEntry (rather than re-deriving them with the same parse rule)
-// so the tests can catch a misclassified or malformed default entry.
-// Keep in sync with defaultTypes in analyzer.go; the guard in TestNewMatcherDefaults
-// fails if a default is added or removed without updating these.
-var (
-	wantDefaultPackages = []string{
-		"github.com/powerman/sensitive",
-		"github.com/go-playground/sensitive",
-	}
-	wantDefaultTypes = []packageType{
-		{Pkg: "github.com/negrel/secrecy", Name: "Secret"},
-		{Pkg: "github.com/angusgmorrison/logfusc", Name: "Secret"},
-		{Pkg: "github.com/rsjethani/secret/v2", Name: "Text"},
-		{Pkg: "github.com/rsjethani/secret/v3", Name: "Text"},
-		{Pkg: "github.com/shoenig/go-conceal", Name: "Text"},
-		{Pkg: "github.com/shoenig/go-conceal", Name: "Bytes"},
-		{Pkg: "github.com/rbranson/camo", Name: "Secret"},
-	}
-)
-
-func TestNewMatcherDefaults(t *testing.T) {
-	t.Parallel()
-
-	if len(wantDefaultPackages)+len(wantDefaultTypes) != len(defaultTypes) {
-		t.Fatalf("test expectations out of sync with defaultTypes (%d entries): "+
-			"update wantDefaultPackages/wantDefaultTypes", len(defaultTypes))
-	}
-
-	m := newMatcher(Config{})
-
-	if len(m.packages) != len(wantDefaultPackages) {
-		t.Errorf("got %d packages, want %d", len(m.packages), len(wantDefaultPackages))
-	}
-	if len(m.types) != len(wantDefaultTypes) {
-		t.Errorf("got %d types, want %d", len(m.types), len(wantDefaultTypes))
-	}
-
-	for _, p := range wantDefaultPackages {
-		if !m.packages[p] {
-			t.Errorf("default package %q missing from matcher.packages", p)
-		}
-	}
-	for _, pt := range wantDefaultTypes {
-		if !m.types[pt] {
-			t.Errorf("default type %q missing from matcher.types", pt.Pkg+"."+pt.Name)
-		}
-	}
-}
-
-func TestNewMatcherNoDefaults(t *testing.T) {
-	t.Parallel()
-	m := newMatcher(Config{NoDefaultTypes: true})
-	if len(m.packages) != 0 {
-		t.Errorf("expected no packages with NoDefaultTypes, got %d", len(m.packages))
-	}
-	if len(m.types) != 0 {
-		t.Errorf("expected no types with NoDefaultTypes, got %d", len(m.types))
-	}
-}
-
-func TestNewMatcherCustomTypes(t *testing.T) {
-	t.Parallel()
-	m := newMatcher(Config{Types: []string{"my/pkg", "other/lib.Secret"}})
-	if !m.packages[defaultTypes[0]] {
-		t.Error("defaults lost after merge")
-	}
-	if !m.packages["my/pkg"] {
-		t.Error("my/pkg not in packages after merge")
-	}
-	if !m.types[packageType{Pkg: "other/lib", Name: "Secret"}] {
-		t.Error("other/lib.Secret not in types after merge")
-	}
-}
-
-func TestNewMatcherNoDefaultsWithCustom(t *testing.T) {
-	t.Parallel()
-	m := newMatcher(Config{NoDefaultTypes: true, Types: []string{"my/pkg"}})
-	if len(m.packages) != 1 {
-		t.Errorf("expected 1 package, got %d", len(m.packages))
-	}
-	if !m.packages["my/pkg"] {
-		t.Error("my/pkg not found")
-	}
-}
-
-func TestNewMatcherOverlap(t *testing.T) {
-	t.Parallel()
-	m := newMatcher(Config{Types: []string{defaultTypes[0]}})
-
-	// defaultTypes[0] is a package-only entry already in defaults.
-	// Adding it again should not change the set at all.
-	if len(m.packages) != len(wantDefaultPackages) {
-		t.Errorf("overlap with defaults grew the set: got %d packages, want %d",
-			len(m.packages), len(wantDefaultPackages))
-	}
-	if len(m.types) != len(wantDefaultTypes) {
-		t.Errorf("overlap with defaults grew the set: got %d types, want %d",
-			len(m.types), len(wantDefaultTypes))
-	}
-}
-
-func TestAddEntryPackage(t *testing.T) {
-	t.Parallel()
-	m := newMatcher(Config{NoDefaultTypes: true})
-	m.addEntry("github.com/foo")
-	if !m.packages["github.com/foo"] {
-		t.Error("package not in matcher.packages")
-	}
-	if len(m.types) != 0 {
-		t.Error("package entry should not create type entries")
-	}
-}
-
-func TestAddEntryType(t *testing.T) {
-	t.Parallel()
-	m := newMatcher(Config{NoDefaultTypes: true})
-	m.addEntry("github.com/foo.Secret")
-	if !m.types[packageType{Pkg: "github.com/foo", Name: "Secret"}] {
-		t.Error("type not in matcher.types")
-	}
-	if len(m.packages) != 0 {
-		t.Error("type entry should not create package entries")
-	}
-}
-
-func TestAddEntryPackageTypeSyntax(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		entry   string
-		wantPkg string // empty = no package entry expected
-		wantT   packageType
-		isPkg   bool
-		isType  bool
-	}{
-		{entry: "github.com/foo", wantPkg: "github.com/foo", isPkg: true},
-		{entry: "github.com/foo.String", wantT: packageType{Pkg: "github.com/foo", Name: "String"}, isType: true},
-		{entry: "github.com/foo/v2", wantPkg: "github.com/foo/v2", isPkg: true},
-		{entry: "github.com/foo/v2.Secret", wantT: packageType{Pkg: "github.com/foo/v2", Name: "Secret"}, isType: true},
-		{entry: "my/pkg.lower", wantPkg: "my/pkg.lower", isPkg: true},
-		{entry: "my/pkg.Secret", wantT: packageType{Pkg: "my/pkg", Name: "Secret"}, isType: true},
-		{entry: "my/pkg.START", wantT: packageType{Pkg: "my/pkg", Name: "START"}, isType: true},
-		{entry: "my/pkg._Secret", wantPkg: "my/pkg._Secret", isPkg: true}, // underscore not upper
-		{entry: "Secret", wantPkg: "Secret", isPkg: true},                 // no slash, single word, lowercase = pkg
-		{entry: "Secret.Type", wantT: packageType{Pkg: "Secret", Name: "Type"}, isType: true},
-		{entry: "example.Com/secrets", wantPkg: "example.Com/secrets", isPkg: true}, // dot in the domain
-		{entry: "my/pkg.ñame", wantPkg: "my/pkg.ñame", isPkg: true},                 // 0xC3 is not an upper-case byte
-		{entry: "my/pkg.Ñame", wantT: packageType{Pkg: "my/pkg", Name: "Ñame"}, isType: true},
-		{entry: "my/pkg.Handle[string]", wantPkg: "my/pkg.Handle[string]", isPkg: true},
-		{entry: "gopkg.in/yaml.v3", wantPkg: "gopkg.in/yaml.v3", isPkg: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.entry, func(t *testing.T) {
-			t.Parallel()
-			m := newMatcher(Config{Types: []string{tt.entry}})
-			if tt.isPkg && !m.packages[tt.wantPkg] {
-				t.Errorf("expected package %s in matcher.packages", tt.wantPkg)
-			}
-			if tt.isType && !m.types[tt.wantT] {
-				t.Errorf("expected type %v in matcher.types", tt.wantT)
-			}
-		})
-	}
-}
-
-func TestInTestFile(t *testing.T) {
-	t.Parallel()
-	fset := token.NewFileSet()
-	plain := fset.AddFile("/path/to/foo.go", -1, 100)
-	testFile := fset.AddFile("/path/to/foo_test.go", -1, 100)
-
-	pass := &analysis.Pass{Fset: fset}
-
-	if inTestFile(pass, plain.Pos(0)) {
-		t.Error("foo.go should not be reported as a test file")
-	}
-	if !inTestFile(pass, testFile.Pos(0)) {
-		t.Error("foo_test.go should be reported as a test file")
-	}
-
-	// Test with nil position (fileset lookup returns nil).
-	// A position beyond all files should map to nil File.
-	if inTestFile(pass, token.Pos(0)) {
-		t.Error("pos 0 should not be in any file")
-	}
-}
 
 func TestIsSensitiveNamed(t *testing.T) {
 	t.Parallel()
@@ -241,49 +49,49 @@ func TestIsSensitiveNamed(t *testing.T) {
 
 	tests := []struct {
 		name string
-		m    matcher
+		m    Matcher
 		typ  types.Type
 		want bool
 	}{
 		{
 			name: "nil_pkg",
-			m:    newMatcher(Config{NoDefaultTypes: true}),
+			m:    NewMatcher(Config{}),
 			typ:  errorType,
 			want: false,
 		},
 		{
 			name: "non_matching_package",
-			m:    newMatcher(Config{NoDefaultTypes: true, Types: []string{"example.com/secret"}}),
+			m:    NewMatcher(Config{Packages: []string{"example.com/secret"}}),
 			typ:  otherType,
 			want: false,
 		},
 		{
 			name: "matching_package",
-			m:    newMatcher(Config{NoDefaultTypes: true, Types: []string{"example.com/secret"}}),
+			m:    NewMatcher(Config{Packages: []string{"example.com/secret"}}),
 			typ:  namedType,
 			want: true,
 		},
 		{
 			name: "matching_type_name",
-			m:    newMatcher(Config{NoDefaultTypes: true, Types: []string{"example.com/secret.Data"}}),
+			m:    NewMatcher(Config{Types: []PackageType{{Pkg: "example.com/secret", Name: "Data"}}}),
 			typ:  namedType,
 			want: true,
 		},
 		{
 			name: "interface_from_package_entry",
-			m:    newMatcher(Config{NoDefaultTypes: true, Types: []string{"example.com/secret"}}),
+			m:    NewMatcher(Config{Packages: []string{"example.com/secret"}}),
 			typ:  ifaceNamed,
 			want: false,
 		},
 		{
 			name: "interface_from_explicit_type_entry",
-			m:    newMatcher(Config{NoDefaultTypes: true, Types: []string{"example.com/secret.Interface"}}),
+			m:    NewMatcher(Config{Types: []PackageType{{Pkg: "example.com/secret", Name: "Interface"}}}),
 			typ:  ifaceNamed,
 			want: true,
 		},
 		{
 			name: "unexported_type_from_package_entry",
-			m:    newMatcher(Config{NoDefaultTypes: true, Types: []string{"example.com/secret"}}),
+			m:    NewMatcher(Config{Packages: []string{"example.com/secret"}}),
 			typ:  unexportedNamed,
 			want: false,
 		},
@@ -292,33 +100,9 @@ func TestIsSensitiveNamed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := tt.m.isSensitiveNamed(tt.typ)
+			got := tt.m.IsSensitiveNamed(tt.typ)
 			if got != tt.want {
-				t.Errorf("isSensitiveNamed(%v) = %v, want %v", tt.typ, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestSplitCSV(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		input string
-		want  []string
-	}{
-		{input: "", want: nil},
-		{input: "pkg.A,pkg.B", want: []string{"pkg.A", "pkg.B"}},
-		{input: "  pkg.A,  pkg.B  ", want: []string{"pkg.A", "pkg.B"}},
-		{input: ",pkg.A,,pkg.B,", want: []string{"pkg.A", "pkg.B"}},
-		{input: "single", want: []string{"single"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			t.Parallel()
-			got := splitCSV(tt.input)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("splitCSV(%q) = %v, want %v", tt.input, got, tt.want)
+				t.Errorf("IsSensitiveNamed(%v) = %v, want %v", tt.typ, got, tt.want)
 			}
 		})
 	}
@@ -424,7 +208,7 @@ func TestIsQualifier(t *testing.T) {
 		{name: "Npc (underlying *struct{})", typ: namedPtrCompound, want: false, plan: "named→*Pointer→*<compound>"},
 	}
 
-	m := newMatcher(Config{NoDefaultTypes: true})
+	m := NewMatcher(Config{})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -507,7 +291,7 @@ func TestIsStructurallySafe(t *testing.T) {
 	recSliceUnprotected := types.NewNamed(types.NewTypeName(token.NoPos, pkg, "M", nil), nil, nil)
 	recSliceUnprotected.SetUnderlying(structOf2(types.NewSlice(recSliceUnprotected), types.Typ[types.String]))
 
-	m := newMatcher(Config{NoDefaultTypes: true})
+	m := NewMatcher(Config{})
 	tests := []struct {
 		name string
 		typ  types.Type
@@ -747,8 +531,8 @@ func TestDebugFlag(t *testing.T) {
 	// Verify classification output appears when debug flag is enabled.
 	var bufTrue bytes.Buffer
 	log.SetOutput(&bufTrue)
-	cTrue := newChecker(newMatcher(Config{Debug: true, Types: []string{"example.com/secret.Secret"}}))
-	cTrue.classify(named)
+	cTrue := NewChecker(NewMatcher(Config{Debug: true, Types: []PackageType{{Pkg: "example.com/secret", Name: "Secret"}}}))
+	cTrue.Classify(named)
 	log.SetOutput(os.Stderr)
 
 	output := bufTrue.String()
@@ -774,8 +558,8 @@ func TestDebugFlag(t *testing.T) {
 	// Verify no output appears when debug flag is disabled.
 	var bufFalse bytes.Buffer
 	log.SetOutput(&bufFalse)
-	cFalse := newChecker(newMatcher(Config{Debug: false, Types: []string{"example.com/secret.Secret"}}))
-	cFalse.classify(named)
+	cFalse := NewChecker(NewMatcher(Config{Debug: false, Types: []PackageType{{Pkg: "example.com/secret", Name: "Secret"}}}))
+	cFalse.Classify(named)
 	log.SetOutput(os.Stderr)
 
 	if bufFalse.Len() > 0 {
@@ -830,16 +614,16 @@ func TestDebugDedup(t *testing.T) {
 	// Collect debug output from two classify calls with different *types.Named.
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
-	c := newChecker(newMatcher(Config{Debug: true, Types: []string{"example.com/testdedup.MyType"}}))
+	c := NewChecker(NewMatcher(Config{Debug: true, Types: []PackageType{{Pkg: "example.com/testdedup", Name: "MyType"}}}))
 
-	tc1 := c.classify(named)
-	tc2 := c.classify(namedOther)
+	tc1 := c.Classify(named)
+	tc2 := c.Classify(namedOther)
 
 	log.SetOutput(os.Stderr)
 
 	// Verify both calls returned correct classification.
-	for i, tc := range []*typeClass{tc1, tc2} {
-		if !tc.fmtFormatter {
+	for i, tc := range []*TypeClass{tc1, tc2} {
+		if !tc.FmtFormatter {
 			t.Errorf("classify call %d: expected Formatter=true, got false", i+1)
 		}
 	}
@@ -887,10 +671,10 @@ func TestDebugDedupInstances(t *testing.T) {
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
-	c := newChecker(newMatcher(Config{Debug: true, Types: []string{"example.com/testgeneric.H"}}))
+	c := NewChecker(NewMatcher(Config{Debug: true, Types: []PackageType{{Pkg: "example.com/testgeneric", Name: "H"}}}))
 
-	c.classify(strInst.(*types.Named))
-	c.classify(structInst.(*types.Named))
+	c.Classify(strInst.(*types.Named))
+	c.Classify(structInst.(*types.Named))
 
 	output := buf.String()
 	for _, want := range []string{
@@ -1006,7 +790,7 @@ type PromotedFromPtrEmbed struct{ PtrRecv }
 		{"PromotedFromPtrEmbed", true, true},
 	}
 
-	c := newChecker(newMatcher(Config{NoDefaultTypes: true}))
+	c := NewChecker(NewMatcher(Config{}))
 	for _, tt := range tests {
 		typ := pkg.Scope().Lookup(tt.typ).Type()
 		if tt.ptr {
@@ -1015,7 +799,7 @@ type PromotedFromPtrEmbed struct{ PtrRecv }
 		for _, name := range methods {
 			t.Run(typ.String()+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				if got := c.hasMethod(typ, name); got != tt.want {
+				if got := c.HasMethod(typ, name); got != tt.want {
 					t.Errorf("hasMethod(%v, %q) = %v, want %v", typ, name, got, tt.want)
 				}
 			})
@@ -1023,7 +807,7 @@ type PromotedFromPtrEmbed struct{ PtrRecv }
 	}
 }
 
-// TestClassifyStructuralPublic verifies that classify ignores the fields listed in publicFields
+// TestClassifyStructuralPublic verifies that classify ignores the fields listed in Config.Public
 // in the structural check of that type only.
 func TestClassifyStructuralPublic(t *testing.T) {
 	t.Parallel()
@@ -1054,11 +838,14 @@ func TestClassifyStructuralPublic(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := newChecker(newMatcher(Config{}))
-			tc := c.classify(tt.typ)
-			if tc.structurallySafe != tt.wantSafe || !slices.Equal(tc.publicFields, tt.wantIgnored) {
+			c := NewChecker(NewMatcher(Config{Public: map[string][]string{
+				"example.com/testcamo.Secret":  {"hash"},
+				"example.com/testcamo.Missing": {"nosuch"},
+			}}))
+			tc := c.Classify(tt.typ)
+			if tc.StructurallySafe != tt.wantSafe || !slices.Equal(tc.PublicFields, tt.wantIgnored) {
 				t.Errorf("classify() = structurallySafe %v, publicFields %v, want %v, %v",
-					tc.structurallySafe, tc.publicFields, tt.wantSafe, tt.wantIgnored)
+					tc.StructurallySafe, tc.PublicFields, tt.wantSafe, tt.wantIgnored)
 			}
 		})
 	}
@@ -1099,95 +886,6 @@ func TestIsOpaqueStruct(t *testing.T) {
 	}
 }
 
-func TestParseTypeEntry(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		entry    string
-		wantPkg  string
-		wantName string
-		wantOK   bool
-	}{
-		{"a/b.T", "a/b", "T", true},
-		{"gopkg.in/yaml.v3", "", "", false},
-		{"a/b.t", "", "", false},
-		{".T", "", "", false},
-		{"T", "", "", false},
-		{"a/b.1T", "", "", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.entry, func(t *testing.T) {
-			t.Parallel()
-			pkg, name, ok := parseTypeEntry(tt.entry)
-			if pkg != tt.wantPkg || name != tt.wantName || ok != tt.wantOK {
-				t.Errorf("parseTypeEntry(%q) = %q, %q, %v, want %q, %q, %v",
-					tt.entry, pkg, name, ok, tt.wantPkg, tt.wantName, tt.wantOK)
-			}
-		})
-	}
-}
-
-func TestParsePublicField(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		entry     string
-		wantType  string
-		wantField string
-		wantErr   bool
-	}{
-		{"a/b.T.F", "a/b.T", "F", false},
-		{"a/b.T.f", "a/b.T", "f", false},
-		{"gopkg.in/yaml.v3.Node.Value", "gopkg.in/yaml.v3.Node", "Value", false},
-		{"a/b.T", "", "", true},
-		{"T.F", "", "", true},
-		{".T.F", "", "", true},
-		{"a/b.t.F", "", "", true},
-		{"a/b.T.", "", "", true},
-		{"a/b.T.1", "", "", true},
-		{"a/b", "", "", true},
-		{"", "", "", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.entry, func(t *testing.T) {
-			t.Parallel()
-			typ, field, err := parsePublicField(tt.entry)
-			if (err != nil) != tt.wantErr || typ != tt.wantType || field != tt.wantField {
-				t.Errorf("parsePublicField(%q) = %q, %q, %v, want %q, %q, error=%v",
-					tt.entry, typ, field, err, tt.wantType, tt.wantField, tt.wantErr)
-			}
-		})
-	}
-}
-
-// TestNewMatcherPublic verifies that user entries are merged with the built-in ones
-// and do not modify the built-in table.
-func TestNewMatcherPublic(t *testing.T) {
-	t.Parallel()
-
-	m := newMatcher(Config{
-		NoDefaultTypes: true,
-		PublicFields:   []string{"a/b.T.F", "a/b.T.G", "github.com/rbranson/camo.Secret.extra"},
-	})
-	if m.err != nil {
-		t.Fatal(m.err)
-	}
-	if got := m.public["a/b.T"]; !slices.Equal(got, []string{"F", "G"}) {
-		t.Errorf("public[a/b.T] = %v, want [F G]", got)
-	}
-	if got := m.public["github.com/rbranson/camo.Secret"]; !slices.Equal(got, []string{"hash", "extra"}) {
-		t.Errorf("public[camo.Secret] = %v, want [hash extra]", got)
-	}
-	if got := publicFields["github.com/rbranson/camo.Secret"]; !slices.Equal(got, []string{"hash"}) {
-		t.Errorf("built-in table was modified: %v", got)
-	}
-
-	m = newMatcher(Config{PublicFields: []string{"a/b.T.F", "a/b.T"}})
-	if m.err == nil {
-		t.Error("malformed entry: err = nil, want error")
-	}
-}
-
 // TestClassifyOpaquePublic verifies that classify ignores public fields
 // in the opaque check even if they are exported or embedded.
 func TestClassifyOpaquePublic(t *testing.T) {
@@ -1213,10 +911,9 @@ func TestClassifyOpaquePublic(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			m := newMatcher(Config{})
-			m.public["example.com/a.T"] = tt.public
-			if got := newChecker(m).classify(typ).opaque; got != tt.want {
-				t.Errorf("classify().opaque = %v, want %v", got, tt.want)
+			m := NewMatcher(Config{Public: map[string][]string{"example.com/a.T": tt.public}})
+			if got := NewChecker(m).Classify(typ).Opaque; got != tt.want {
+				t.Errorf("Classify().Opaque = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -1228,7 +925,7 @@ func TestMethodShapeKnowsAllMethods(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{
-		methodFormat, methodString, methodError, methodGoString, methodMarshalJSON, methodMarshalText,
+		MethodFormat, MethodString, MethodError, MethodGoString, MethodMarshalJSON, MethodMarshalText,
 	} {
 		if shape, ok := methodShape(name); !ok || shape == nil {
 			t.Errorf("methodShape(%q) is unknown", name)
@@ -1236,5 +933,48 @@ func TestMethodShapeKnowsAllMethods(t *testing.T) {
 	}
 	if _, ok := methodShape("Unknown"); ok {
 		t.Error("methodShape(\"Unknown\") is known")
+	}
+}
+
+func TestNewMatcherDuplicates(t *testing.T) {
+	t.Parallel()
+
+	pt := PackageType{Pkg: "example.com/secret", Name: "Secret"}
+	once := NewMatcher(Config{Packages: []string{"example.com/lib"}, Types: []PackageType{pt}})
+	twice := NewMatcher(Config{
+		Packages: []string{"example.com/lib", "example.com/lib"},
+		Types:    []PackageType{pt, pt},
+	})
+	if len(twice.packages) != len(once.packages) || len(twice.types) != len(once.types) {
+		t.Errorf("duplicates grew the set: got %d packages, %d types, want %d, %d",
+			len(twice.packages), len(twice.types), len(once.packages), len(once.types))
+	}
+}
+
+func TestParseTypeEntry(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		entry    string
+		wantPkg  string
+		wantName string
+		wantOK   bool
+	}{
+		{"a/b.T", "a/b", "T", true},
+		{"gopkg.in/yaml.v3", "", "", false},
+		{"a/b.t", "", "", false},
+		{".T", "", "", false},
+		{"T", "", "", false},
+		{"a/b.1T", "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.entry, func(t *testing.T) {
+			t.Parallel()
+			pkg, name, ok := ParseTypeEntry(tt.entry)
+			if pkg != tt.wantPkg || name != tt.wantName || ok != tt.wantOK {
+				t.Errorf("ParseTypeEntry(%q) = %q, %q, %v, want %q, %q, %v",
+					tt.entry, pkg, name, ok, tt.wantPkg, tt.wantName, tt.wantOK)
+			}
+		})
 	}
 }

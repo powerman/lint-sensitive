@@ -1,4 +1,4 @@
-package analyzer
+package vibecode
 
 import (
 	"fmt"
@@ -8,67 +8,67 @@ import (
 	"slices"
 )
 
-// typeClass records the classification of a configured safe type.
-type typeClass struct {
-	fmtFormatter     bool // t implements fmt.Formatter
-	fmtStringer      bool // t implements fmt.Stringer
-	fmtGoStringer    bool // t implements fmt.GoStringer
-	jsonMarshaler    bool // t implements json.Marshaler
-	textMarshaler    bool // t implements encoding.TextMarshaler
-	structurallySafe bool
-	opaque           bool // t is a struct whose non-public fields are all unexported and not embedded
+// TypeClass records the classification of a configured safe type.
+type TypeClass struct {
+	FmtFormatter     bool // t implements fmt.Formatter
+	FmtStringer      bool // t implements fmt.Stringer
+	FmtGoStringer    bool // t implements fmt.GoStringer
+	JSONMarshaler    bool // t implements json.Marshaler
+	TextMarshaler    bool // t implements encoding.TextMarshaler
+	StructurallySafe bool
+	Opaque           bool // t is a struct whose non-public fields are all unexported and not embedded
 
-	// publicFields holds names of the fields skipped by the structural and opaque checks
-	// as known not to hold the secret (see matcher.public).
-	publicFields []string
+	// PublicFields holds names of the fields skipped by the structural and opaque checks
+	// as known not to hold the secret (see Config.Public).
+	PublicFields []string
 
-	// ptrOnly holds names of the methods above which only *t has,
+	// PtrOnly holds names of the methods above which only *t has,
 	// so they are not called on a t value and do not count as implemented.
-	ptrOnly map[string]bool
+	PtrOnly map[string]bool
 
-	// revealing holds names of the methods which match an interface by signature
-	// but output the secret (see revealingMethods).
-	// They are removed from the flags above and from ptrOnly,
+	// Revealing holds names of the methods which match an interface by signature
+	// but output the secret (see Config.Revealing).
+	// They are removed from the flags above and from PtrOnly,
 	// and they fail every surface they serve (see surfaces).
-	revealing map[string]bool
+	Revealing map[string]bool
 }
 
-// classify performs lazy classification of a configured safe type.
+// Classify performs lazy classification of a configured safe type.
 // It caches the result in c.classes.
-func (c *checker) classify(t *types.Named) *typeClass {
-	if tc, ok := c.classes.At(t).(*typeClass); ok {
+func (c *Checker) Classify(t *types.Named) *TypeClass {
+	if tc, ok := c.classes.At(t).(*TypeClass); ok {
 		return tc
 	}
 
-	tc := &typeClass{
-		fmtFormatter:  c.hasMethod(t, methodFormat),
-		fmtStringer:   c.hasMethod(t, methodString),
-		fmtGoStringer: c.hasMethod(t, methodGoString),
-		jsonMarshaler: c.hasMethod(t, methodMarshalJSON),
-		textMarshaler: c.hasMethod(t, methodMarshalText),
-		ptrOnly:       c.ptrOnlyMethods(t),
+	tc := &TypeClass{
+		FmtFormatter:  c.HasMethod(t, MethodFormat),
+		FmtStringer:   c.HasMethod(t, MethodString),
+		FmtGoStringer: c.HasMethod(t, MethodGoString),
+		JSONMarshaler: c.HasMethod(t, MethodMarshalJSON),
+		TextMarshaler: c.HasMethod(t, MethodMarshalText),
+		PtrOnly:       c.ptrOnlyMethods(t),
 	}
-	key := qualifiedName(t)
+	key := QualifiedName(t)
 	public := c.public[key]
-	tc.opaque = isOpaqueStruct(t.Underlying(), public)
-	tc.structurallySafe, tc.publicFields = c.isStructurallySafeNamed(t, public)
-	for _, name := range revealingMethods[key] {
-		if tc.revealing == nil {
-			tc.revealing = make(map[string]bool)
+	tc.Opaque = isOpaqueStruct(t.Underlying(), public)
+	tc.StructurallySafe, tc.PublicFields = c.isStructurallySafeNamed(t, public)
+	for _, name := range c.revealing[key] {
+		if tc.Revealing == nil {
+			tc.Revealing = make(map[string]bool)
 		}
-		tc.revealing[name] = true
-		delete(tc.ptrOnly, name)
+		tc.Revealing[name] = true
+		delete(tc.PtrOnly, name)
 		switch name {
-		case methodFormat:
-			tc.fmtFormatter = false
-		case methodString:
-			tc.fmtStringer = false
-		case methodGoString:
-			tc.fmtGoStringer = false
-		case methodMarshalJSON:
-			tc.jsonMarshaler = false
-		case methodMarshalText:
-			tc.textMarshaler = false
+		case MethodFormat:
+			tc.FmtFormatter = false
+		case MethodString:
+			tc.FmtStringer = false
+		case MethodGoString:
+			tc.FmtGoStringer = false
+		case MethodMarshalJSON:
+			tc.JSONMarshaler = false
+		case MethodMarshalText:
+			tc.TextMarshaler = false
 		}
 	}
 
@@ -86,7 +86,7 @@ func (c *checker) classify(t *types.Named) *typeClass {
 // or *<non-compound> (*string, *int, *bool, etc.),
 // or *TypeParam where the constraint excludes all compound kinds,
 // or a named type whose underlying type is one of these.
-func (matcher) isQualifier(t types.Type) bool {
+func (Matcher) isQualifier(t types.Type) bool {
 	switch u := t.Underlying().(type) {
 	case *types.Chan, *types.Signature: // Chan, Func
 		return true
@@ -155,7 +155,7 @@ func typeElemHasCompoundTerm(elem types.Type) bool {
 // as an address or header, so that the type protects its content
 // even when ALL of Formatter/Stringer/GoStringer are disabled.
 // It must have at least one qualifier.
-func (m matcher) isStructurallySafe(t types.Type, visited map[types.Type]bool) bool {
+func (m Matcher) isStructurallySafe(t types.Type, visited map[types.Type]bool) bool {
 	safe, protected := m.structural(t, visited)
 	return safe && protected
 }
@@ -163,7 +163,7 @@ func (m matcher) isStructurallySafe(t types.Type, visited map[types.Type]bool) b
 // structural reports whether every value t can carry is printed as an address or header (safe)
 // and whether t has at least one qualifier (protected).
 // A type seen again is neutral, see ARCHITECTURE.md ("Classification of a safe type").
-func (m matcher) structural(t types.Type, visited map[types.Type]bool) (safe, protected bool) {
+func (m Matcher) structural(t types.Type, visited map[types.Type]bool) (safe, protected bool) {
 	t = types.Unalias(t)
 	if visited[t] {
 		return true, false
@@ -196,10 +196,10 @@ func (m matcher) structural(t types.Type, visited map[types.Type]bool) (safe, pr
 	return false, false
 }
 
-// isStructurallySafeNamed is [matcher.isStructurallySafe] for a configured named type,
-// ignoring its top-level fields named in public (see matcher.public).
+// isStructurallySafeNamed is [Matcher.isStructurallySafe] for a configured named type,
+// ignoring its top-level fields named in public (see Config.Public).
 // It also returns the names of the fields which were ignored.
-func (m matcher) isStructurallySafeNamed(t *types.Named, public []string) (bool, []string) {
+func (m Matcher) isStructurallySafeNamed(t *types.Named, public []string) (bool, []string) {
 	st, ok := t.Underlying().(*types.Struct)
 	if !ok || len(public) == 0 {
 		return m.isStructurallySafe(t.Underlying(), make(map[types.Type]bool)), nil
@@ -220,7 +220,7 @@ func (m matcher) isStructurallySafeNamed(t *types.Named, public []string) (bool,
 
 // isOpaqueStruct reports whether reflection-based encoders such as encoding/json
 // write t empty: it is a struct whose fields are all unexported and none is embedded.
-// Fields named in public (see matcher.public) are skipped
+// Fields named in public (see Config.Public) are skipped
 // even if they are exported or embedded.
 func isOpaqueStruct(t types.Type, public []string) bool {
 	st, ok := t.(*types.Struct)
@@ -240,31 +240,31 @@ func isOpaqueStruct(t types.Type, public []string) bool {
 
 // ptrFmt reports whether *t has a fmt method,
 // i.e. whether fmt holding a *t can redact it when the path does not disable the method.
-func (c *typeClass) ptrFmt() bool {
-	return c.fmtFormatter || c.fmtStringer || c.fmtGoStringer ||
-		c.ptrOnly[methodFormat] || c.ptrOnly[methodString] || c.ptrOnly[methodGoString]
+func (c *TypeClass) ptrFmt() bool {
+	return c.FmtFormatter || c.FmtStringer || c.FmtGoStringer ||
+		c.PtrOnly[MethodFormat] || c.PtrOnly[MethodString] || c.PtrOnly[MethodGoString]
 }
 
 // debugClassify prints one classification line to stderr
 // unless the same line was already printed.
-func (m matcher) debugClassify(t *types.Named, tc *typeClass) {
+func (m Matcher) debugClassify(t *types.Named, tc *TypeClass) {
 	line := fmt.Sprintf("sensitive type %s: Formatter=%v Stringer=%v GoStringer=%v json.Marshaler=%v encoding.TextMarshaler=%v structurallySafe=%v opaque=%v",
 		t,
-		tc.fmtFormatter, tc.fmtStringer, tc.fmtGoStringer,
-		tc.jsonMarshaler, tc.textMarshaler, tc.structurallySafe, tc.opaque)
-	if len(tc.publicFields) > 0 {
-		line += fmt.Sprintf(" publicFields=%v", tc.publicFields)
+		tc.FmtFormatter, tc.FmtStringer, tc.FmtGoStringer,
+		tc.JSONMarshaler, tc.TextMarshaler, tc.StructurallySafe, tc.Opaque)
+	if len(tc.PublicFields) > 0 {
+		line += fmt.Sprintf(" publicFields=%v", tc.PublicFields)
 	}
-	if len(tc.revealing) > 0 {
-		line += fmt.Sprintf(" revealing=%v", slices.Sorted(maps.Keys(tc.revealing)))
+	if len(tc.Revealing) > 0 {
+		line += fmt.Sprintf(" revealing=%v", slices.Sorted(maps.Keys(tc.Revealing)))
 	}
 	if _, loaded := m.debugPrinted.LoadOrStore(line, struct{}{}); !loaded {
 		log.Print(line)
 	}
 }
 
-// qualifiedName returns the type name prefixed with the full package path, if it has one.
-func qualifiedName(t *types.Named) string {
+// QualifiedName returns the type name prefixed with the full package path, if it has one.
+func QualifiedName(t *types.Named) string {
 	if pkg := t.Obj().Pkg(); pkg != nil {
 		return pkg.Path() + "." + t.Obj().Name()
 	}
