@@ -34,20 +34,20 @@ func registerFlags(fs *flag.FlagSet, cfg *Config) {
 	fs.BoolVar(&cfg.SkipGenerated, "skip-generated", false,
 		"Do not report diagnostics in generated files (Code generated ... DO NOT EDIT)")
 	fs.BoolVar(&cfg.DetectFields, "detect-fields", false,
-		"Report struct fields through which fmt could print a safe type's secret "+
+		"Report struct fields through which fmt could print a sensitive type's secret "+
 			"even if no such print exists")
 	fs.BoolVar(&cfg.RequireMarshalJSON, "require-marshal-json", false,
-		"Require all configured safe types to implement encoding.TextMarshaler or json.Marshaler, "+
+		"Require all configured sensitive types to implement encoding.TextMarshaler or json.Marshaler, "+
 			"or be opaque structs")
 	fs.BoolVar(&cfg.RequireMarshalText, "require-marshal-text", false,
-		"Require all configured safe types to implement encoding.TextMarshaler, "+
+		"Require all configured sensitive types to implement encoding.TextMarshaler, "+
 			"or be opaque String-level safe structs")
 	fs.BoolVar(&cfg.RequireFormat, "require-format", false,
-		"Require all configured safe types to implement fmt.Formatter or be structurally protected")
+		"Require all configured sensitive types to implement fmt.Formatter or be structurally protected")
 	fs.BoolVar(&cfg.RequireGoString, "require-gostring", false,
-		"Require all configured safe types to implement fmt.GoStringer, fmt.Formatter, or be structurally protected")
+		"Require all configured sensitive types to implement fmt.GoStringer, fmt.Formatter, or be structurally protected")
 	fs.BoolVar(&cfg.RequireString, "require-string", false,
-		"Require all configured safe types to implement fmt.Stringer, fmt.Formatter, or be structurally protected")
+		"Require all configured sensitive types to implement fmt.Stringer, fmt.Formatter, or be structurally protected")
 	// Not -debug: singlechecker has its own -debug flag.
 	fs.BoolVar(&cfg.DebugTypes, "debug-types", false,
 		"Print sensitive type classification to stderr")

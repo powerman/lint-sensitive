@@ -6,13 +6,13 @@ import (
 	"fakesecrecy"
 )
 
-// A configured safe type fails text marshal safety
+// A configured sensitive type fails text marshal safety
 // unless it implements encoding.TextMarshaler or is an opaque String-level safe struct.
 //
 // Fields are EXPORTED to avoid field-walk diagnostic.
 
 type CheckString struct {
-	X fakesensitive.String // want "configured safe type fakesensitive.String does not guarantee text marshal safety"
+	X fakesensitive.String // want "configured sensitive type fakesensitive.String does not guarantee text marshal safety"
 }
 
 // The fakes below are opaque structs which are String-level safe.
@@ -28,11 +28,11 @@ type CheckRef struct {
 // Wrong-signature decoys and pointer-receiver-only methods do not count.
 
 type CheckDecoy struct {
-	X fakesensitive.Decoy // want "configured safe type fakesensitive.Decoy does not guarantee text marshal safety"
+	X fakesensitive.Decoy // want "configured sensitive type fakesensitive.Decoy does not guarantee text marshal safety"
 }
 
 type CheckPtrRecv struct {
-	X fakesensitive.PtrRecv // want "configured safe type fakesensitive.PtrRecv does not guarantee text marshal safety.*declared only on a pointer receiver.*: MarshalText\\)"
+	X fakesensitive.PtrRecv // want "configured sensitive type fakesensitive.PtrRecv does not guarantee text marshal safety.*declared only on a pointer receiver.*: MarshalText\\)"
 }
 
 // fakecamo.Secret has no marshalers, but it is an opaque struct and structurally protected.
@@ -48,13 +48,13 @@ type CheckOpaque struct {
 }
 
 type CheckOpaqueBare struct {
-	X fakesensitive.OpaqueBare // want "configured safe type fakesensitive.OpaqueBare does not guarantee text marshal safety: .*not an opaque String-level safe struct"
+	X fakesensitive.OpaqueBare // want "configured sensitive type fakesensitive.OpaqueBare does not guarantee text marshal safety: .*not an opaque String-level safe struct"
 }
 
 type CheckEmbedsExported struct {
-	X fakesensitive.EmbedsExported // want "configured safe type fakesensitive.EmbedsExported does not guarantee text marshal safety: .*not an opaque String-level safe struct"
+	X fakesensitive.EmbedsExported // want "configured sensitive type fakesensitive.EmbedsExported does not guarantee text marshal safety: .*not an opaque String-level safe struct"
 }
 
 type CheckExportedField struct {
-	X fakesensitive.ExportedField // want "configured safe type fakesensitive.ExportedField does not guarantee text marshal safety: .*not an opaque String-level safe struct"
+	X fakesensitive.ExportedField // want "configured sensitive type fakesensitive.ExportedField does not guarantee text marshal safety: .*not an opaque String-level safe struct"
 }

@@ -45,7 +45,7 @@ type directFakeSecrecy struct {
 	x fakesecrecy.Secret[string] // want "is reachable through"
 }
 
-// SecretString is not itself a configured safe type, but its inner
+// SecretString is not itself a configured sensitive type, but its inner
 // fakesecrecy.Secret[[]byte] field is — so the walk catches it transitively.
 type directFakeSecrecyString struct {
 	x fakesecrecy.SecretString // want "is reachable through"
@@ -132,7 +132,7 @@ type secretExposerField struct {
 	s fakesensitive.Secret[string] // want "is reachable through"
 }
 
-// ExposerField — a user-defined named SecretExposer interface (not a configured safe type)
+// ExposerField — a user-defined named SecretExposer interface (not a configured sensitive type)
 // is flagged the same way.
 type exposer interface{ ExposeSecret() string }
 
@@ -248,7 +248,7 @@ type StarInnerExported struct {
 // StarInnerUnexported — an unexported *inner field: methods are off
 // because of the field itself AND because of the non-Formatter pointer.
 // inner is *<compound> (a struct), so badVerb dereferences it.
-// The safe type fakesensitive.String inside inner leaks.
+// The sensitive type fakesensitive.String inside inner leaks.
 type StarInnerUnexported struct {
 	m *inner // want "is reachable through"
 }
@@ -397,8 +397,8 @@ type StaleFactorMap struct {
 }
 
 // Local types with the same name in different functions are different types,
-// so their instances of a safe type are classified separately.
-func localSafeK() {
+// so their instances of a sensitive type are classified separately.
+func localSensitiveK() {
 	type k string
 	type s struct {
 		x fakesensitive.Handle[k] // No diagnostic: *k is *<non-compound>.
@@ -414,7 +414,7 @@ func localLeakK() {
 	_ = s{}
 }
 
-// A pointer directly to a safe type is judged by the method set of *T:
+// A pointer directly to a sensitive type is judged by the method set of *T:
 // on a clean path its methods fire, on an unexported path they are disabled.
 
 type PtrSecrecyExported struct {

@@ -10,7 +10,7 @@ import (
 )
 
 // TestRequireMarshalJSON verifies that -require-marshal-json emits diagnostics
-// for safe types that lack encoding.TextMarshaler and json.Marshaler.
+// for sensitive types that lack encoding.TextMarshaler and json.Marshaler.
 func TestRequireMarshalJSON(t *testing.T) {
 	t.Parallel()
 
@@ -18,7 +18,7 @@ func TestRequireMarshalJSON(t *testing.T) {
 }
 
 // TestRequireMarshalText verifies that -require-marshal-text emits diagnostics
-// for safe types that lack encoding.TextMarshaler.
+// for sensitive types that lack encoding.TextMarshaler.
 func TestRequireMarshalText(t *testing.T) {
 	t.Parallel()
 
@@ -26,7 +26,7 @@ func TestRequireMarshalText(t *testing.T) {
 }
 
 // TestRequireFormat verifies that -require-format emits diagnostics
-// for safe types that lack fmt.Formatter and structural protection.
+// for sensitive types that lack fmt.Formatter and structural protection.
 func TestRequireFormat(t *testing.T) {
 	t.Parallel()
 
@@ -34,7 +34,7 @@ func TestRequireFormat(t *testing.T) {
 }
 
 // TestRequireGoString verifies that -require-gostring emits
-// diagnostics for safe types that lack fmt.GoStringer, fmt.Formatter,
+// diagnostics for sensitive types that lack fmt.GoStringer, fmt.Formatter,
 // and structural protection.
 func TestRequireGoString(t *testing.T) {
 	t.Parallel()
@@ -43,7 +43,7 @@ func TestRequireGoString(t *testing.T) {
 }
 
 // TestRequireString verifies that -require-string emits
-// diagnostics for safe types that lack fmt.Stringer, fmt.Formatter,
+// diagnostics for sensitive types that lack fmt.Stringer, fmt.Formatter,
 // and structural protection.
 func TestRequireString(t *testing.T) {
 	t.Parallel()
@@ -59,7 +59,7 @@ func TestNoReliabilityFlags(t *testing.T) {
 	run(t, reliabilityTypes, sensitivefields.Config{}, "reliability_none")
 }
 
-// TestRequireFormatAlias verifies that -require-format sees a safe type
+// TestRequireFormatAlias verifies that -require-format sees a sensitive type
 // referenced only through an alias declared in another package.
 func TestRequireFormatAlias(t *testing.T) {
 	t.Parallel()
@@ -67,7 +67,7 @@ func TestRequireFormatAlias(t *testing.T) {
 	run(t, reliabilityTypes, sensitivefields.Config{Levels: levelcheck.Config{Format: true}}, "reliability_alias")
 }
 
-// TestRequireFormatGeneric verifies that instances of one generic safe type
+// TestRequireFormatGeneric verifies that instances of one generic sensitive type
 // which fail for the same reason are reported once.
 func TestRequireFormatGeneric(t *testing.T) {
 	t.Parallel()
@@ -122,7 +122,7 @@ func TestRequireRevealingMethod(t *testing.T) {
 
 // TestRequireDefinedPointerType verifies that a type used through a defined pointer type
 // is checked by the method set of T: such a pointer type has no methods.
-// A configured safe type which is a defined pointer type is checked too.
+// A configured sensitive type which is a defined pointer type is checked too.
 func TestRequireDefinedPointerType(t *testing.T) {
 	t.Parallel()
 

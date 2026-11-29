@@ -1,4 +1,5 @@
-// Package fakeplugin provides a fake safe type which is known only through plugin settings.
+// Package fakeplugin provides a fake sensitive type
+// which is known only through plugin settings.
 package fakeplugin
 
 // Secret redacts itself in String but has no GoString.

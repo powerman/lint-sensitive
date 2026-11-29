@@ -12,7 +12,7 @@
 ![Windows | amd64 arm64](https://img.shields.io/badge/Windows-amd64%20arm64-royalblue)
 
 Go linter to detect sensitive value leaks via `fmt` reflection and builtin `print`/`println`,
-and optionally check that safe types implement the interfaces needed to stay redacted
+and optionally check that sensitive types implement the interfaces needed to stay redacted
 in JSON, text marshaling and `fmt` output.
 
 ## What this linter is for
@@ -37,7 +37,7 @@ Redaction can quietly stop working in several ways:
   `fmt` stops honouring the type's `Formatter`/`Stringer`/`GoStringer`
   and prints the **raw** underlying value.
 - **A pointer on the path** — printing a struct that holds a pointer on the way
-  to the safe type with a verb the value does not natively handle (say `%s`)
+  to the sensitive type with a verb the value does not natively handle (say `%s`)
   makes `fmt` reflect through the pointer with those same interfaces disabled.
 - **builtin `print`/`println`** — these never call any formatting interface;
   they dump the raw value directly.
@@ -119,7 +119,7 @@ naming the factor that disables redaction so the fix is obvious
 
 ```text
 server.go:9:14: sensitive value of type main.Server printed with %v exposes
-                the secret of safe type sensitive.String through an unexported field "cfg"
+                the secret of sensitive type sensitive.String through an unexported field "cfg"
 ```
 
 With [`-detect-fields`](#detecting-fields-which-can-leak)
@@ -154,7 +154,7 @@ lint-sensitive -types=github.com/powerman/lint-sensitive/example.Secret .
 ## What the linter can and cannot guarantee
 
 The linter reasons about **formal, structural signs** only:
-that a configured safe type implements one of the `fmt` interfaces,
+that a configured sensitive type implements one of the `fmt` interfaces,
 or that it embeds a structurally-protected type.
 It **assumes** those mechanisms exist to protect the secret
 and checks only that the access path does not disable them.
@@ -168,12 +168,12 @@ Its checks surface places where the protection a developer **expects**
 silently does not hold:
 
 - **Print calls**: warn when a `fmt`-like call prints a value
-  whose path to a safe type disables the type's `Formatter`/`Stringer`/`GoStringer`
+  whose path to a sensitive type disables the type's `Formatter`/`Stringer`/`GoStringer`
   and the type has no structural protection to fall back on.
 - **Struct fields** (opt-in): warn about such a path at the declaration,
   even when nothing prints the value
   (see [Detecting fields which can leak](#detecting-fields-which-can-leak)).
-- **Optional reliability levels**: warn when a safe type does not protect the secret
+- **Optional reliability levels**: warn when a sensitive type does not protect the secret
   on the surfaces (JSON, `fmt` verbs, …) the project requires
   (see [Optional reliability levels](#optional-reliability-levels)).
 
@@ -313,11 +313,11 @@ a, err := analyzer.New(analyzer.Config{
 
 The `sensitive` analyzer runs three checks:
 
-| Check         | Description                                                                                                                                                                                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Print calls   | Detects calls of print functions (`fmt.*`, `log.*`, `testing.T.*` and their wrappers) which print the content of a sensitive value, with the verb the format string gives to the argument.                                                                       |
-| Struct fields | Checks that safe types provide the interfaces required by the optional `-require-*` flags. With `-detect-fields` also detects struct fields (exported AND unexported) where an unexported field or a pointer on the path could disable redaction of a safe type. |
-| Builtin print | Detects calls to builtin `print`/`println` whose arguments contain sensitive values.                                                                                                                                                                             |
+| Check         | Description                                                                                                                                                                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Print calls   | Detects calls of print functions (`fmt.*`, `log.*`, `testing.T.*` and their wrappers) which print the content of a sensitive value, with the verb the format string gives to the argument.                                                                                 |
+| Struct fields | Checks that sensitive types provide the interfaces required by the optional `-require-*` flags. With `-detect-fields` also detects struct fields (exported AND unexported) where an unexported field or a pointer on the path could disable redaction of a sensitive type. |
+| Builtin print | Detects calls to builtin `print`/`println` whose arguments contain sensitive values.                                                                                                                                                                                       |
 
 ## Detecting fields which can leak
 
@@ -333,7 +333,7 @@ It does not check:
 - library types which their users will print.
 
 `-detect-fields` covers these cases:
-it also reports every struct field whose path to a safe type could leak with some verb,
+it also reports every struct field whose path to a sensitive type could leak with some verb,
 even when no such print exists:
 
 ```bash
@@ -347,7 +347,7 @@ a field may never be printed, and then the report is noise.
 
 The call-site checks only guard against _weakening_ whatever protection a
 type already has; they say nothing about whether that protection is enough.
-Consider a safe type that implements only `GoStringer`:
+Consider a sensitive type that implements only `GoStringer`:
 it redacts under `%#v`, but a plain `%v`/`%s` prints the secret,
 and an `encoding/json` marshal writes it straight into the output.
 The call-site checks stay silent — nothing is being _disabled_ —
@@ -356,12 +356,12 @@ even though the secret leaks on the very first log line or API response.
 **Recommended: make your expectations explicit.**
 Decide which surfaces your secrets must survive (JSON, all `fmt` verbs, `%v`, …)
 and turn on the matching `-require-*` flags.
-Instead of hoping every "safe" type is safe enough,
+Instead of hoping every sensitive type is safe enough,
 you state the requirement once and the linter reports any type that falls short.
 
-When a flag is set, every safe type used in the analyzed package
+When a flag is set, every sensitive type used in the analyzed package
 is checked against the corresponding attack surface.
-Safe types that do not meet the requirement are reported.
+Sensitive types that do not meet the requirement are reported.
 
 The five surfaces and their acceptable safeguards:
 
@@ -394,7 +394,7 @@ like `MarshalText` of `go-conceal.Text`, never counts as a safeguard.
 The table below shows which protection surfaces (`-require-*`)
 each type in the existing libraries provides (as of 2026-11-24).
 
-| Safe type                           | JSON | Text | fmt | `%#v` | `%v`/`%s` | Structural |
+| Sensitive type                      | JSON | Text | fmt | `%#v` | `%v`/`%s` | Structural |
 | ----------------------------------- | ---- | ---- | --- | ----- | --------- | ---------- |
 | `powerman/sensitive.Ref[T]`         | ✓    | ✓    | ✓   | ✓     | ✓         | ✓          |
 | `powerman/sensitive.Handle[T]`      | ✓    | ✓    | ✓   | ✓     | ✓         | ✓          |
@@ -426,7 +426,7 @@ Example:
 lint-sensitive -require-format ./...
 ```
 
-When a safe type does not provide the required level of protection,
+When a sensitive type does not provide the required level of protection,
 the diagnostic names the missing interface or structural property
 so you know what to implement.
 

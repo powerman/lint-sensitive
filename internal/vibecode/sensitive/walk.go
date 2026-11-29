@@ -32,7 +32,8 @@ const (
 )
 
 // printState is the print mode and the verb of the caller.
-// A known verb means the call-site check, which also checks a safe type without fmt methods;
+// A known verb means the call-site check,
+// which also checks a sensitive type without fmt methods;
 // the verb is kept in stateErroring for that reason only.
 type printState struct {
 	mode printMode
@@ -45,7 +46,8 @@ type walkKey struct {
 	st printState
 }
 
-// WalkStep is one hop of the path which walk found from a checked field to a leaking safe type.
+// WalkStep is one hop of the path which walk found
+// from a checked field to a leaking sensitive type.
 type WalkStep struct {
 	Pos  token.Pos // May be token.NoPos or unresolvable, e.g. for types without a declaration.
 	Desc string
@@ -57,7 +59,7 @@ func ShortTypeString(t types.Type) string {
 }
 
 // RelatedInformation converts the path found by walk into diagnostic's related entries.
-// Entries go from the outermost hop (right below the reported field) to the safe type.
+// Entries go from the outermost hop (right below the reported field) to the sensitive type.
 // Hops without a resolvable position are dropped:
 // positions of types from other packages are not always available.
 func RelatedInformation(fset *token.FileSet, path []WalkStep) []analysis.RelatedInformation {
@@ -71,7 +73,7 @@ func RelatedInformation(fset *token.FileSet, path []WalkStep) []analysis.Related
 	return related
 }
 
-// FieldLeaks reports whether fmt can print the content of a safe type through the field f
+// FieldLeaks reports whether fmt can print the content of a sensitive type through the field f
 // of a struct, whatever verb the caller uses.
 // The disable factor and the path are described at [Checker.walk].
 func (c *Checker) FieldLeaks(f *types.Var) (leaks bool, factor *DisableFactor, path []WalkStep) {
@@ -92,16 +94,20 @@ func fieldStep(f *types.Var) WalkStep {
 	}
 }
 
-// leakStep describes the safe type at the end of a leaking path.
+// LeakStepPrefix starts the Desc of the last [WalkStep] of a path,
+// which is followed by the name of the leaking sensitive type.
+const LeakStepPrefix = "sensitive type "
+
+// leakStep describes the sensitive type at the end of a leaking path.
 func leakStep(named *types.Named) WalkStep {
 	return WalkStep{
 		Pos:  named.Obj().Pos(),
-		Desc: "safe type " + ShortTypeString(named),
+		Desc: LeakStepPrefix + ShortTypeString(named),
 	}
 }
 
 // walk is the Formatter-termination walk, see ARCHITECTURE.md ("The walk").
-// It returns true when a safe type reachable through t would leak its secret content
+// It returns true when a sensitive type reachable through t would leak its secret content
 // when fmt prints t in the print state st.
 // visited prevents infinite recursion on cyclic types;
 // it is keyed by st too, because a type is safe or leaking depending on it.
@@ -110,7 +116,7 @@ func leakStep(named *types.Named) WalkStep {
 // It is left unchanged when walk returns false,
 // so that a factor is not reported as the reason of an unrelated leak found later.
 // When walk returns true, path receives the hops of the leaking path
-// ordered from the innermost (the safe type) to the outermost,
+// ordered from the innermost (the sensitive type) to the outermost,
 // excluding the walked type itself.
 func (c *Checker) walk(t types.Type, st printState, visited map[walkKey]bool, factorAt *DisableFactor, path *[]WalkStep) bool {
 	t = types.Unalias(t)
@@ -123,7 +129,7 @@ func (c *Checker) walk(t types.Type, st printState, visited map[walkKey]bool, fa
 	}
 
 	if named, ok := c.SensitiveNamed(t); ok {
-		return c.walkSafe(named, st, path)
+		return c.walkSensitive(named, st, path)
 	}
 
 	visited[key] = true
@@ -150,12 +156,12 @@ func (c *Checker) walk(t types.Type, st printState, visited map[walkKey]bool, fa
 	}
 }
 
-// walkSafe is walk for the safe type named, which is a terminal.
-// With fmt interfaces enabled the safe type is safe.
+// walkSensitive is walk for the sensitive type named, which is a terminal.
+// With fmt interfaces enabled the sensitive type is safe.
 // Otherwise, if it implements any of them
 // AND has no structural protection, its content leaks.
 // With a known verb, fmt interfaces are enabled only for the methods which serve that verb.
-func (c *Checker) walkSafe(named *types.Named, st printState, path *[]WalkStep) bool {
+func (c *Checker) walkSensitive(named *types.Named, st printState, path *[]WalkStep) bool {
 	cls := c.Classify(named)
 	exposed := st.mode != stateClean || st.verb.known() && !c.fires(named, st)
 	// The declaration check does not report a type without fmt methods,
@@ -205,7 +211,7 @@ func enterField(f *types.Var, st printState, factorAt *DisableFactor) (printStat
 	return st, factorAt
 }
 
-// walkNamed is walk for the named type u which is not a safe type.
+// walkNamed is walk for the named type u which is not a sensitive type.
 func (c *Checker) walkNamed(u *types.Named, st printState,
 	visited map[walkKey]bool, factorAt *DisableFactor, path *[]WalkStep,
 ) bool {

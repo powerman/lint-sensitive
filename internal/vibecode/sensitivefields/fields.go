@@ -1,6 +1,6 @@
 // Package sensitivefields implements the check of struct fields
-// through which fmt can print a safe type's secret,
-// and of the reliability levels of the configured safe types.
+// through which fmt can print a sensitive type's secret,
+// and of the reliability levels of the configured sensitive types.
 package sensitivefields
 
 import (
@@ -24,12 +24,12 @@ type Config struct {
 
 	// DetectFields makes the check report struct fields
 	// where an unexported field or a non-Formatter pointer on the path
-	// would let fmt print a safe type's secret with some verb,
+	// would let fmt print a sensitive type's secret with some verb,
 	// even if no such print exists.
 	// It does not affect Levels.
 	DetectFields bool
 
-	// Levels are the required reliability levels of the safe types.
+	// Levels are the required reliability levels of the sensitive types.
 	Levels levelcheck.Config
 }
 
@@ -42,7 +42,7 @@ func formatDiagnostic(field *types.Var, factor *sensitive.DisableFactor) string 
 	}
 	return fmt.Sprintf(
 		"sensitive field %q is reachable through %s; "+
-			"the safe type's fmt.Formatter/Stringer/GoStringer then does not fire "+
+			"the sensitive type's fmt.Formatter/Stringer/GoStringer then does not fire "+
 			"and the field is not structurally protected "+
 			"— fmt can print its secret content",
 		field.Name(), via)
@@ -70,7 +70,7 @@ func formatterStructs(c *sensitive.Checker, pass *analysis.Pass, in *inspector.I
 }
 
 // checkField reports the field f of a struct declared in the analyzed package
-// if fmt can print the content of a safe type through it.
+// if fmt can print the content of a sensitive type through it.
 func checkField(c *sensitive.Checker, pass *analysis.Pass, f *types.Var) {
 	leaks, factor, path := c.FieldLeaks(f)
 	if leaks {
@@ -83,7 +83,7 @@ func checkField(c *sensitive.Checker, pass *analysis.Pass, f *types.Var) {
 }
 
 // detectFields reports every field of the struct types declared in the analyzed package
-// through which fmt can print the content of a safe type.
+// through which fmt can print the content of a sensitive type.
 func detectFields(
 	c *sensitive.Checker, pass *analysis.Pass, in *inspector.Inspector, shouldCheck func(token.Pos) bool,
 ) {

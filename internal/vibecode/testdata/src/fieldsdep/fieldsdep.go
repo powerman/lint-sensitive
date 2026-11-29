@@ -5,7 +5,7 @@ package fieldsdep
 
 import "fakesensitive"
 
-// Inner holds a safe type, which leaks only when reached under a disable factor.
+// Inner holds a sensitive type, which leaks only when reached under a disable factor.
 type Inner struct{ Secret fakesensitive.String }
 
 // MidCleanFirst reaches Inner via an exported field before an unexported one.

@@ -1,6 +1,6 @@
 // Package sensitive is the core shared by the checks:
 // the matching of sensitive types,
-// the classification of a safe type, and the walk of fmt over a type.
+// the classification of a sensitive type, and the walk of fmt over a type.
 // The checks themselves are in the sibling packages.
 // The package knows nothing about the configuration of the linter:
 // it is given the already parsed data, see [Config].
@@ -94,7 +94,7 @@ type Matcher struct {
 	debugPrinted *sync.Map
 }
 
-// Checker is the per-pass state of the checks which classify safe types.
+// Checker is the per-pass state of the checks which classify sensitive types.
 // A Checker must not outlive its pass, see AGENTS.md ("Lifecycle and configuration").
 type Checker struct {
 	Matcher

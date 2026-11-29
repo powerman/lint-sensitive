@@ -8,7 +8,7 @@ import (
 	"slices"
 )
 
-// TypeClass records the classification of a configured safe type.
+// TypeClass records the classification of a configured sensitive type.
 type TypeClass struct {
 	FmtFormatter     bool // t implements fmt.Formatter
 	FmtStringer      bool // t implements fmt.Stringer
@@ -33,7 +33,7 @@ type TypeClass struct {
 	Revealing map[string]bool
 }
 
-// Classify performs lazy classification of a configured safe type.
+// Classify performs lazy classification of a configured sensitive type.
 // It caches the result in c.classes.
 func (c *Checker) Classify(t *types.Named) *TypeClass {
 	if tc, ok := c.classes.At(t).(*TypeClass); ok {
@@ -162,7 +162,7 @@ func (m Matcher) isStructurallySafe(t types.Type, visited map[types.Type]bool) b
 
 // structural reports whether every value t can carry is printed as an address or header (safe)
 // and whether t has at least one qualifier (protected).
-// A type seen again is neutral, see ARCHITECTURE.md ("Classification of a safe type").
+// A type seen again is neutral, see ARCHITECTURE.md ("Classification of a sensitive type").
 func (m Matcher) structural(t types.Type, visited map[types.Type]bool) (safe, protected bool) {
 	t = types.Unalias(t)
 	if visited[t] {

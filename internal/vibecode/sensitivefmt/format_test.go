@@ -12,7 +12,7 @@ import (
 )
 
 // run runs the analyzer on the testdata package pkg
-// with the fake safe types of the sensitivefmt tests.
+// with the fake sensitive types of the sensitivefmt tests.
 func run(t *testing.T, skip sensitive.Skip, pkg string) {
 	t.Helper()
 

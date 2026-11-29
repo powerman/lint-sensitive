@@ -59,7 +59,7 @@ var loadOracle = sync.OnceValues(func() (*types.Package, error) {
 
 var errOracleLoad = errors.New("oracle package has errors")
 
-// oracleShapes returns every shape of every safe type.
+// oracleShapes returns every shape of every sensitive type.
 func oracleShapes() []oracle.Shape {
 	var res []oracle.Shape
 	res = append(res, oracle.Shapes[oracle.Str]("Str")...)
@@ -104,7 +104,7 @@ func TestLeaksAsArgMatchesFmt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cfg Config
-	for _, name := range oracle.SafeNames {
+	for _, name := range oracle.SensitiveNames {
 		cfg.Types = append(cfg.Types, PackageType{Pkg: oraclePkg, Name: name})
 	}
 	c := NewChecker(NewMatcher(cfg))

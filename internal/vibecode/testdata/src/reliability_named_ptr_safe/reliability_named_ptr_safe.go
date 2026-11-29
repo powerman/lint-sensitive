@@ -2,7 +2,7 @@ package reliability_named_ptr_safe
 
 import "fakesensitive"
 
-// A configured safe type which is a defined pointer type is checked itself,
+// A configured sensitive type which is a defined pointer type is checked itself,
 // and so is its element type, which fmt prints through it.
 
 func use() {

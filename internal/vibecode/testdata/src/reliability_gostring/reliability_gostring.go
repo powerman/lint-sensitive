@@ -27,17 +27,17 @@ type CheckSinglePtrString struct {
 }
 
 type CheckSinglePtr struct {
-	X fakesensitive.SinglePtr[struct{ a int }] // want "configured safe type fakesensitive.SinglePtr does not guarantee GoString-level safety"
+	X fakesensitive.SinglePtr[struct{ a int }] // want "configured sensitive type fakesensitive.SinglePtr does not guarantee GoString-level safety"
 }
 
 // Wrong-signature decoys and pointer-receiver-only methods do not count.
 
 type CheckDecoy struct {
-	X fakesensitive.Decoy // want "configured safe type fakesensitive.Decoy does not guarantee GoString-level safety"
+	X fakesensitive.Decoy // want "configured sensitive type fakesensitive.Decoy does not guarantee GoString-level safety"
 }
 
 type CheckPtrRecv struct {
-	X fakesensitive.PtrRecv // want "configured safe type fakesensitive.PtrRecv does not guarantee GoString-level safety.*declared only on a pointer receiver.*: Format, GoString\\)"
+	X fakesensitive.PtrRecv // want "configured sensitive type fakesensitive.PtrRecv does not guarantee GoString-level safety.*declared only on a pointer receiver.*: Format, GoString\\)"
 }
 
 // The type has a value-receiver GoString method, so it passes GoString-level safety.
@@ -53,5 +53,5 @@ type CheckCamo struct {
 }
 
 type CheckCamoUnlisted struct {
-	X fakecamo.Unlisted // want "configured safe type fakecamo.Unlisted does not guarantee GoString-level safety"
+	X fakecamo.Unlisted // want "configured sensitive type fakecamo.Unlisted does not guarantee GoString-level safety"
 }

@@ -1,5 +1,5 @@
 // Package levelcheck checks the optional reliability levels (-require-*)
-// of the configured safe types used in the analyzed package.
+// of the configured sensitive types used in the analyzed package.
 package levelcheck
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/powerman/lint-sensitive/internal/vibecode/sensitive"
 )
 
-// Config selects the surfaces which every configured safe type must be protected on.
+// Config selects the surfaces which every configured sensitive type must be protected on.
 type Config struct {
 	// MarshalJSON requires encoding.TextMarshaler or json.Marshaler, or an opaque struct.
 	MarshalJSON bool
@@ -63,7 +63,7 @@ func levelCheck(c sensitive.TypeClass, viaPointer bool) requires {
 }
 
 // collectType records pos in first
-// if t is a configured safe type (after resolving aliases),
+// if t is a configured sensitive type (after resolving aliases),
 // pos is not skipped by skip-tests or skip-generated,
 // and it precedes the position recorded earlier for this type.
 // The map is keyed by type identity because instances of one generic type
@@ -87,7 +87,7 @@ func collectType(
 	}
 }
 
-// typeUse is a configured safe type found in the analyzed package.
+// typeUse is a configured sensitive type found in the analyzed package.
 type typeUse struct {
 	named      *types.Named
 	pos        token.Pos
@@ -116,7 +116,7 @@ func typeIdent(e ast.Expr) *ast.Ident {
 	}
 }
 
-// Run checks all configured safe types found in the analyzed package
+// Run checks all configured sensitive types found in the analyzed package
 // against the reliability levels selected by cfg
 // and emits diagnostics for any that do not meet the required protection level.
 // It reports at the first use of each type, in the order of positions.
@@ -139,13 +139,13 @@ func Run(c *sensitive.Checker, pass *analysis.Pass, cfg Config, shouldCheck func
 	}
 }
 
-// collectUses returns the configured safe types found in the analyzed package,
+// collectUses returns the configured sensitive types found in the analyzed package,
 // each with the position of its first use, ordered by position.
 // See [Run] for what a use is.
 func collectUses(c *sensitive.Checker, pass *analysis.Pass, shouldCheck func(token.Pos) bool) []typeUse {
 	ptrIdents, held := pointerForms(pass)
 
-	// The first position of each configured safe type, by the form of its use.
+	// The first position of each configured sensitive type, by the form of its use.
 	var firstValue, firstPtr typeutil.Map
 	collectIdent := func(id *ast.Ident, t types.Type) {
 		first := &firstValue
@@ -357,7 +357,7 @@ func levelMessage(typeName string, d surface, cls *sensitive.TypeClass, use type
 	if !d.demand || d.satisfy && revealing == "" {
 		return ""
 	}
-	msg := "configured safe type " + typeName + " does not guarantee " + d.name
+	msg := "configured sensitive type " + typeName + " does not guarantee " + d.name
 	if revealing != "" {
 		return msg + ": " + revealing + " outputs the secret"
 	}

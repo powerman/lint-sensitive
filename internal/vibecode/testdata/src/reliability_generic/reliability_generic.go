@@ -2,10 +2,10 @@ package reliability_generic
 
 import "fakesensitive"
 
-// Wrap is a configured safe type declared in the analyzed package.
+// Wrap is a configured sensitive type declared in the analyzed package.
 // Each method receiver is an instance with its own type parameter,
 // and it fails for the same reason as the declaration, so it is not reported again.
-type Wrap[T any] struct { // want "configured safe type reliability_generic.Wrap does not guarantee format-level safety"
+type Wrap[T any] struct { // want "configured sensitive type reliability_generic.Wrap does not guarantee format-level safety"
 	p *T
 }
 
@@ -15,7 +15,7 @@ func (w Wrap[T]) Set(v T) { *w.p = v }
 
 // Instances with type parameters of different generic declarations are reported once.
 type Holder[T any] struct {
-	X fakesensitive.SinglePtr[T] // want "configured safe type fakesensitive.SinglePtr does not guarantee format-level safety"
+	X fakesensitive.SinglePtr[T] // want "configured sensitive type fakesensitive.SinglePtr does not guarantee format-level safety"
 }
 
 func Use[U any](x fakesensitive.SinglePtr[U]) {}

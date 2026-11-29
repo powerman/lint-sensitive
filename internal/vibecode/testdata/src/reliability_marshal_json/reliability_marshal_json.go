@@ -7,14 +7,14 @@ import (
 	"fakelogfusc"
 )
 
-// A configured safe type fails JSON safety
+// A configured sensitive type fails JSON safety
 // unless it implements encoding.TextMarshaler or json.Marshaler or is an opaque struct.
 //
 // Fields are EXPORTED so the field walk does NOT produce a diagnostic
 // (exported fields do not disable fmt interfaces).
 
 type CheckString struct {
-	X fakesensitive.String // want "configured safe type fakesensitive.String does not guarantee JSON marshal safety"
+	X fakesensitive.String // want "configured sensitive type fakesensitive.String does not guarantee JSON marshal safety"
 }
 
 // The fakes below are opaque structs: encoding/json writes them empty.
@@ -34,11 +34,11 @@ type CheckRef struct {
 // Wrong-signature decoys and pointer-receiver-only methods do not count.
 
 type CheckDecoy struct {
-	X fakesensitive.Decoy // want "configured safe type fakesensitive.Decoy does not guarantee JSON marshal safety"
+	X fakesensitive.Decoy // want "configured sensitive type fakesensitive.Decoy does not guarantee JSON marshal safety"
 }
 
 type CheckPtrRecv struct {
-	X fakesensitive.PtrRecv // want "configured safe type fakesensitive.PtrRecv does not guarantee JSON marshal safety.*declared only on a pointer receiver.*: MarshalJSON, MarshalText\\)"
+	X fakesensitive.PtrRecv // want "configured sensitive type fakesensitive.PtrRecv does not guarantee JSON marshal safety.*declared only on a pointer receiver.*: MarshalJSON, MarshalText\\)"
 }
 
 // fakecamo.Secret has no marshalers, but it is an opaque struct.
@@ -56,9 +56,9 @@ type CheckOpaque struct {
 }
 
 type CheckEmbedsExported struct {
-	X fakesensitive.EmbedsExported // want "configured safe type fakesensitive.EmbedsExported does not guarantee JSON marshal safety: .*not an opaque struct"
+	X fakesensitive.EmbedsExported // want "configured sensitive type fakesensitive.EmbedsExported does not guarantee JSON marshal safety: .*not an opaque struct"
 }
 
 type CheckExportedField struct {
-	X fakesensitive.ExportedField // want "configured safe type fakesensitive.ExportedField does not guarantee JSON marshal safety: .*not an opaque struct"
+	X fakesensitive.ExportedField // want "configured sensitive type fakesensitive.ExportedField does not guarantee JSON marshal safety: .*not an opaque struct"
 }

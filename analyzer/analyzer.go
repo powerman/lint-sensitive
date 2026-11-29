@@ -1,6 +1,6 @@
 // Package analyzer provides the sensitive analyzer,
 // which detects sensitive value leaks through Go's fmt reflection and builtin print/println,
-// and optionally checks that safe types implement the interfaces needed to stay redacted
+// and optionally checks that sensitive types implement the interfaces needed to stay redacted
 // in JSON, text marshaling and fmt output.
 //
 // By default, sensitive types are those defined in github.com/powerman/sensitive,
@@ -87,33 +87,33 @@ type Config struct {
 
 	// DetectFields, when true, reports struct fields
 	// where an unexported field or a non-Formatter pointer on the path
-	// would let fmt print a safe type's secret with some verb,
+	// would let fmt print a sensitive type's secret with some verb,
 	// even if no such print exists.
 	// It does not affect the Require* levels.
 	DetectFields bool
 
-	// RequireMarshalJSON, when true, emits diagnostics for safe types
+	// RequireMarshalJSON, when true, emits diagnostics for sensitive types
 	// that neither implement encoding.TextMarshaler or json.Marshaler
 	// nor are opaque structs (all fields unexported, none embedded).
 	RequireMarshalJSON bool
 
-	// RequireMarshalText, when true, emits diagnostics for safe types
+	// RequireMarshalText, when true, emits diagnostics for sensitive types
 	// that neither implement encoding.TextMarshaler
 	// nor are opaque structs which are String-level safe.
 	RequireMarshalText bool
 
-	// RequireFormat, when true, emits diagnostics for safe types
+	// RequireFormat, when true, emits diagnostics for sensitive types
 	// that do not implement fmt.Formatter
 	// and are not structurally protected
 	// (**T, *interface{}, chan T, func() T, unsafe.Pointer, *<non-compound>).
 	RequireFormat bool
 
-	// RequireGoString, when true, emits diagnostics for safe types
+	// RequireGoString, when true, emits diagnostics for sensitive types
 	// that do not implement fmt.GoStringer, fmt.Formatter,
 	// and are not structurally protected.
 	RequireGoString bool
 
-	// RequireString, when true, emits diagnostics for safe types
+	// RequireString, when true, emits diagnostics for sensitive types
 	// that do not implement fmt.Stringer, fmt.Formatter,
 	// and are not structurally protected.
 	RequireString bool
@@ -184,7 +184,7 @@ func newAnalyzer(run func(*analysis.Pass) error) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "sensitive",
 		Doc: "detect sensitive values printed by fmt or builtin print/println, " +
-			"and optionally check the protection of safe types",
+			"and optionally check the protection of sensitive types",
 		Requires: []*analysis.Analyzer{inspect.Analyzer, printf.Analyzer},
 		Run: func(pass *analysis.Pass) (any, error) {
 			return nil, run(pass)

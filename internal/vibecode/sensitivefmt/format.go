@@ -54,7 +54,7 @@ func Run(pass *analysis.Pass, cfg Config) {
 	}
 }
 
-// checkPrinted reports the argument if fmt prints the content of a safe type through it.
+// checkPrinted reports the argument if fmt prints the content of a sensitive type through it.
 func checkPrinted(c *sensitive.Checker, pass *analysis.Pass, arg printedArg) bool {
 	var path []sensitive.WalkStep
 	leaks, factor := c.LeaksAsArg(arg.typ, arg.verb, &path)
@@ -70,12 +70,12 @@ func checkPrinted(c *sensitive.Checker, pass *analysis.Pass, arg printedArg) boo
 }
 
 // printedDiagnostic builds the diagnostic message for a value of type t
-// whose safe type leaks when printed with verb.
+// whose sensitive type leaks when printed with verb.
 func printedDiagnostic(t types.Type, verb sensitive.Verb, factor *sensitive.DisableFactor, path []sensitive.WalkStep) string {
 	msg := fmt.Sprintf("sensitive value of type %s printed with %s exposes the secret", sensitive.ShortTypeString(t), verb)
 	if len(path) > 0 {
-		if safe, ok := strings.CutPrefix(path[0].Desc, "safe type "); ok {
-			msg += " of safe type " + safe
+		if name, ok := strings.CutPrefix(path[0].Desc, sensitive.LeakStepPrefix); ok {
+			msg += " of " + sensitive.LeakStepPrefix + name
 		}
 	}
 	switch factor.Kind {

@@ -27,7 +27,7 @@ func testData(t *testing.T) string {
 
 const testTypes = "fakesensitive,fakeplayground,fakelogfusc,fakesecrecy.Secret,fakeconceal.Text,fakeconceal.Bytes,fakecamo"
 
-// fmtTypes are the safe types of the sensitivefmt tests.
+// fmtTypes are the sensitive types of the sensitivefmt tests.
 const fmtTypes = "fakesensitive.String,fakeconceal.Text,fakestringer"
 
 // flagAnalyzer returns the analyzer of analyzer.NewFromFlags with the given flags set.

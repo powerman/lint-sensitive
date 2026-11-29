@@ -5,8 +5,8 @@ User-facing behaviour (flags, supported libraries, how to fix a finding) is in t
 
 ## Protection model
 
-The linter knows a set of safe types for secrets (configured via `-types`).
-Safe types can protect secrets through a combination of mechanisms:
+The linter knows a set of sensitive types for secrets (configured via `-types`).
+Sensitive types can protect secrets through a combination of mechanisms:
 
 - Storing the secret in an unexported field.
   This is the most reliable protection against JSON serialization etc.
@@ -22,15 +22,16 @@ Safe types can protect secrets through a combination of mechanisms:
 
 The linter's tasks:
 
-- Unconditional: warn about weakening the base protection level of safe types.
+- Unconditional: warn about weakening the base protection level of sensitive types.
   Detect places where `Formatter`/`Stringer`/`GoStringer` support
   is disabled for types that implement some of these interfaces
-  and are not structurally protected (see [Classification](#classification-of-a-safe-type)).
-- Optional reliability-level: warn about using safe types that
+  and are not structurally protected
+  (see [Classification](#classification-of-a-sensitive-type)).
+- Optional reliability-level: warn about using sensitive types that
   do not provide the required level of protection for the configured attack surface
   (see [Reliability levels](#reliability-levels)).
 
-Even though a safe type having interface implementations does not guarantee
+Even though a sensitive type having interface implementations does not guarantee
 that this functionality is used specifically for secret protection,
 the linter assumes it is (any other approach is useless).
 Structural protection is not assumed this way:
@@ -39,15 +40,15 @@ so an unrelated field (a callback, a counter, a cache) cannot fake it.
 
 ## What fmt does
 
-For safe types implementing (`fmt.Formatter` or `fmt.Stringer` or `fmt.GoStringer`)
+For sensitive types implementing (`fmt.Formatter` or `fmt.Stringer` or `fmt.GoStringer`)
 AND not structurally protected:
 
 - The linter checks the path leading to these types
   for factors that disable support for these interfaces:
   1. an unexported field;
   2. a pointer type not implementing `Formatter` (may be in an exported field too).
-- If such a factor is detected, it reports incorrect use of the safe type.
-- A pointer directly to a safe type is not a factor on its own:
+- If such a factor is detected, it reports incorrect use of the sensitive type.
+- A pointer directly to a sensitive type is not a factor on its own:
   `fmt` holds `*T`, so it is judged by the method set of `*T`,
   and on a clean path the methods of `*T` fire.
   A pointer to a holder struct is a factor, as any non-`Formatter` pointer.
@@ -56,7 +57,7 @@ AND not structurally protected:
 
 Rationale:
 
-- If a safe type is structurally protected,
+- If a sensitive type is structurally protected,
   disabling `Formatter`/`Stringer`/`GoStringer` only blocks replacing
   the secret value with "REDACTED" or similar,
   while instead of the secret the address of the intermediate pointer will be printed.
@@ -68,7 +69,7 @@ Rationale:
   and must assume the one that triggers `badVerb`).
   The only type relevant to the linter is `Pointer`, because non-compound types
   (bool/numeric/String/Chan/Func/UnsafePointer/Invalid plus `[]byte`)
-  are either themselves the safe type with `Formatter`
+  are either themselves the sensitive type with `Formatter`
   or have no relation to storing secrets.
   The only exception: if this `Pointer` type itself implements `Formatter` —
   in this case it is also a terminal type and cannot cause problems
@@ -100,25 +101,27 @@ The call-site check knows it and follows `fmt` exactly:
 - `%T` never leaks.
   `%p` prints an address for a pointer, chan, func, map, slice and unsafe.Pointer,
   and goes to `badVerb` for any other value.
-- A value which has a method serving the verb is a terminal, whether it is a safe type or not:
+- A value which has a method serving the verb is a terminal,
+  whether it is a sensitive type or not:
   `Formatter` serves every verb, `GoString` serves `%#v`,
   `Error` and `String` serve `v s x X q`.
   `%w` of an error behaves like `%v`;
   `%w` of a value which is not an error is `badVerb` for the whole value.
-  The method set is that of the value `fmt` holds (see [Classification](#classification-of-a-safe-type)).
+  The method set is that of the value `fmt` holds
+  (see [Classification](#classification-of-a-sensitive-type)).
 - A pointer below the top level prints an address under `v p b o d x X`
   and goes to `badVerb` under any other verb.
 - The pointer which is the argument itself is dereferenced under every verb
   when the pointee is a struct, array, slice or map, and the pointee is printed with the same verb.
 - An argument of an interface type is not checked: its dynamic type is unknown.
-- A safe type without fmt methods is a leak under a verb which prints its content,
+- A sensitive type without fmt methods is a leak under a verb which prints its content,
   unlike in the declaration check, which assumes such a type is covered by the reliability levels.
   A structurally protected type is never a leak.
 
 ## The walk
 
 The walk is the `Formatter`-termination walk.
-It returns true when a safe type reachable through a type
+It returns true when a sensitive type reachable through a type
 would leak its secret content when `fmt` prints that type in a print state.
 
 The print state is how `fmt` prints the values which the walk reaches:
@@ -142,9 +145,9 @@ and flagging them causes a torrent of false positives from library internals
 A `SecretExposer` interface has no step of its own in the reported path,
 because the walk sees only the unnamed interface type.
 
-## Classification of a safe type
+## Classification of a sensitive type
 
-The classification records which of the `fmt`/`encoding` interfaces a safe type implements
+The classification records which of the `fmt`/`encoding` interfaces a sensitive type implements
 and whether the type is structurally safe or opaque.
 
 - A method counts only with the signature of the interface method,
@@ -181,11 +184,11 @@ and whether the type is structurally safe or opaque.
 
 ## Reliability levels
 
-The `-require-*` flags make `sensitivefields` also check every configured safe type
+The `-require-*` flags make `sensitivefields` also check every configured sensitive type
 used in the analyzed package against the selected surfaces
 (JSON, text marshaling, `Format`, `GoString`, `String`).
 The diagnostic is reported at the use site within the analyzed package,
-because the declaration of most configured safe types, the built-in defaults,
+because the declaration of most configured sensitive types, the built-in defaults,
 lives in an external package.
 
 - A generic type is checked as the instance the code uses, e.g. `SinglePtr[string]`,

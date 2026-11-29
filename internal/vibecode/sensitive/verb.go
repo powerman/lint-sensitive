@@ -56,7 +56,7 @@ func firesFor(v Verb, has func(method string) bool) bool {
 }
 
 // methodsOf returns a predicate for the fmt methods of a value which fmt holds as t.
-// The classification of a safe type (or a pointer to it) is used as is:
+// The classification of a sensitive type (or a pointer to it) is used as is:
 // it drops the revealing methods, which must not count as protection.
 func (c *Checker) methodsOf(t types.Type) func(method string) bool {
 	ptr := false
@@ -102,7 +102,7 @@ func (c *Checker) wrapsNonError(t types.Type, st printState) bool {
 		!types.IsInterface(t) && !c.methodsOf(t)(MethodError)
 }
 
-// LeaksAsArg reports whether fmt exposes the secret of a safe type
+// LeaksAsArg reports whether fmt exposes the secret of a sensitive type
 // when a value of type t is the argument of an operation with the verb v,
 // see ARCHITECTURE.md ("The walk").
 // The disable factor and the path are described at [Checker.walk].

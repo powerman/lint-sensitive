@@ -1,4 +1,4 @@
-// Package namedptrdep declares a defined pointer type to a safe type
+// Package namedptrdep declares a defined pointer type to a sensitive type
 // outside of the configured packages.
 package namedptrdep
 

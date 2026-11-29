@@ -18,7 +18,7 @@ type Ref[T any] struct {
 }
 
 // SinglePtr wraps a value behind a single pointer.
-// It does NOT implement any fmt interface (safe types that do are e.g. Handle).
+// It does NOT implement any fmt interface (sensitive types that do are e.g. Handle).
 type SinglePtr[T any] struct {
 	p *T
 }
@@ -42,7 +42,7 @@ type DoublePtrAndOther[T any] struct {
 }
 
 // Handle wraps a value behind a single pointer, like sensitive.Handle.
-// It implements fmt.Formatter to simulate real safe types.
+// It implements fmt.Formatter to simulate real sensitive types.
 type Handle[T any] struct {
 	p *T
 }
@@ -182,7 +182,7 @@ func NewPtrRecv() *PtrRecv { return new(PtrRecv) }
 // ValuePtrRecv returns a PtrRecv value.
 func ValuePtrRecv() PtrRecv { return "" }
 
-// DefinedPtr is a configured safe type which is itself a defined pointer type:
+// DefinedPtr is a configured sensitive type which is itself a defined pointer type:
 // it has no methods, and fmt prints the PtrRecv value it points to.
 type DefinedPtr *PtrRecv
 

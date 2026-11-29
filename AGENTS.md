@@ -5,7 +5,8 @@
 `lint-sensitive` is a Go static analyzer (`golang.org/x/tools/go/analysis`)
 which reports places where `fmt` reflection or builtin `print`/`println`
 bypass the redaction of sensitive-value types,
-and optionally checks that safe types implement the interfaces required by `-require-*` flags.
+and optionally checks that sensitive types implement the interfaces
+required by `-require-*` flags.
 It ships as a binary (`main.go`, `singlechecker`), a golangci-lint module plugin (`plugin/`)
 and a library (`analyzer/`).
 
@@ -27,8 +28,8 @@ Keep both in sync with behaviour changes.
 | `internal/vibecode/sensitive/matcher.go`  | `Matcher` (matching configured types) and `Checker` (per-pass state).                |
 | `internal/vibecode/sensitive/skip.go`     | `Skip`: diagnostics in test and generated files.                                     |
 | `internal/vibecode/sensitive/methods.go`  | Method-set queries: does a type have `Format`, `String`, `GoString`, `Marshal*`.     |
-| `internal/vibecode/sensitive/classify.go` | `TypeClass`: what protects one safe type; structural and opaque checks.              |
-| `internal/vibecode/sensitive/walk.go`     | The walk: does `fmt` reach the content of a safe type from a given field.            |
+| `internal/vibecode/sensitive/classify.go` | `TypeClass`: what protects one sensitive type; structural and opaque checks.         |
+| `internal/vibecode/sensitive/walk.go`     | The walk: does `fmt` reach the content of a sensitive type from a given field.       |
 | `internal/vibecode/sensitive/verb.go`     | `Verb` and `LeaksAsArg`: which methods and pointers fmt uses for a verb.             |
 | `internal/vibecode/levelcheck/`           | The optional reliability levels (`-require-*`), part of `sensitivefields`.           |
 | `internal/vibecode/sensitivefields/`      | The `sensitivefields` check: runs the walk for every struct field (opt-in).          |
@@ -76,7 +77,7 @@ Keep both in sync with behaviour changes.
   it reports latent paths which nothing prints, and golangci-lint does not accept detectors.
   `-detect-fields` (`Config.DetectFields`) turns it on;
   the `-require-*` levels do not depend on it.
-- With `-debug-types` the classification of each safe type is printed to stderr once.
+- With `-debug-types` the classification of each sensitive type is printed to stderr once.
   The key is the whole line, which includes the type arguments,
   so instances of one generic type with different classification are all printed,
   while the same type seen in several packages is printed only once.

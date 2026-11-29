@@ -20,13 +20,13 @@ type ptrHolder struct{ B *fakestringer.Box }
 
 type concealHolder struct{ T *fakeconceal.Text }
 
-// The verb decides whether a method of the safe type is called.
+// The verb decides whether a method of the sensitive type is called.
 func verbOfStringer(s fakestringer.Secret) {
 	fmt.Println(s)
 	fmt.Print(s)
 	fmt.Printf("%v %s %q %x %X", s, s, s, s, s)
 	fmt.Printf("%T", s)
-	fmt.Printf("%d", s)  // want `sensitive value of type fakestringer.Secret printed with %d exposes the secret of safe type fakestringer.Secret$`
+	fmt.Printf("%d", s)  // want `sensitive value of type fakestringer.Secret printed with %d exposes the secret of sensitive type fakestringer.Secret$`
 	fmt.Printf("%#v", s) // want `printed with %#v exposes`
 	fmt.Printf("%p", s)  // want `printed with %p exposes`
 	fmt.Printf("%y", s)  // want `printed with %y exposes`
@@ -42,7 +42,7 @@ func verbOfPlain(p fakestringer.Plain) {
 	fmt.Printf("%s", []byte(p))
 }
 
-// A safe type with Formatter serves every verb.
+// A sensitive type with Formatter serves every verb.
 func formatter(s fakesensitive.String) {
 	fmt.Printf("%v %d %#v %y", s, s, s, s)
 }
@@ -51,9 +51,9 @@ func formatter(s fakesensitive.String) {
 func nested(a holder, b privHolder, c ptrHolder, d *ptrHolder, e concealHolder) {
 	fmt.Printf("%v %s %d", a, a, a.S) // want `printed with %d exposes`
 	fmt.Printf("%d", a)               // want `sensitive value of type fmtcall.holder printed with %d exposes`
-	fmt.Printf("%v", b)               // want `sensitive value of type fmtcall.privHolder printed with %v exposes the secret of safe type fakestringer.Secret through an unexported field "s"`
+	fmt.Printf("%v", b)               // want `sensitive value of type fmtcall.privHolder printed with %v exposes the secret of sensitive type fakestringer.Secret through an unexported field "s"`
 	fmt.Printf("%v %s %d %p", c, c, c, c)
-	fmt.Printf("%t", c) // want `printed with %t exposes the secret of safe type fakestringer.Box through a pointer to fakestringer.Box`
+	fmt.Printf("%t", c) // want `printed with %t exposes the secret of sensitive type fakestringer.Box through a pointer to fakestringer.Box`
 	fmt.Printf("%v %d", d, d)
 	fmt.Printf("%t", d) // want `printed with %t exposes`
 	fmt.Printf("%v %s %x %#v", e, e, e, e)

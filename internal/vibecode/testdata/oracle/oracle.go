@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Secret is the content of every safe value; it must not appear in the output of fmt.
+// Secret is the content of every sensitive value; it must not appear in the output of fmt.
 const Secret = "S3CRET"
 
 const redacted = "REDACTED"
@@ -50,16 +50,16 @@ type Box struct{ secret string }
 
 func (Box) String() string { return redacted }
 
-// Safe lists the safe types, see SafeNames.
-type Safe interface {
+// Sensitive lists the sensitive types, see SensitiveNames.
+type Sensitive interface {
 	Str | StrFmt | StrGo | StrPtr | StrAll | Box | Plain | PlainBox
 }
 
-// SafeNames lists the names of the safe types of this package.
-var SafeNames = []string{"Str", "StrFmt", "StrGo", "StrPtr", "StrAll", "Box", "Plain", "PlainBox"} // Const.
+// SensitiveNames lists the names of the sensitive types of this package.
+var SensitiveNames = []string{"Str", "StrFmt", "StrGo", "StrPtr", "StrAll", "Box", "Plain", "PlainBox"} // Const.
 
-// Make returns a safe value with the secret.
-func Make[S Safe]() S {
+// Make returns a sensitive value with the secret.
+func Make[S Sensitive]() S {
 	var s S
 	switch p := any(&s).(type) {
 	case *Str:
@@ -82,36 +82,36 @@ func Make[S Safe]() S {
 	return s
 }
 
-// Holders of a safe type S.
+// Holders of a sensitive type S.
 type (
 	// Pub holds S in an exported field.
-	Pub[S Safe] struct{ F S }
+	Pub[S Sensitive] struct{ F S }
 	// Priv holds S in an unexported field.
-	Priv[S Safe] struct{ f S }
+	Priv[S Sensitive] struct{ f S }
 	// PubPtr holds *S in an exported field.
-	PubPtr[S Safe] struct{ F *S }
+	PubPtr[S Sensitive] struct{ F *S }
 	// PrivPtr holds *S in an unexported field.
-	PrivPtr[S Safe] struct{ f *S }
+	PrivPtr[S Sensitive] struct{ f *S }
 	// PubPtrHolder holds a pointer to a holder.
-	PubPtrHolder[S Safe] struct{ F *Pub[S] }
+	PubPtrHolder[S Sensitive] struct{ F *Pub[S] }
 	// PrivPtrHolder holds a pointer to a holder in an unexported field.
-	PrivPtrHolder[S Safe] struct{ f *Pub[S] }
+	PrivPtrHolder[S Sensitive] struct{ f *Pub[S] }
 	// PubPtrPtr holds **S.
-	PubPtrPtr[S Safe] struct{ F **S }
+	PubPtrPtr[S Sensitive] struct{ F **S }
 	// EmbStr embeds Str, so it gets its String promoted.
 	EmbStr struct{ Str }
 	// EmbBoxPtr embeds *Box.
 	EmbBoxPtr struct{ *Box }
 	// Deep holds a holder of a holder.
-	Deep[S Safe] struct{ F PrivPtr[S] }
+	Deep[S Sensitive] struct{ F PrivPtr[S] }
 	// NamedPtr is a defined pointer type, which has no methods.
-	NamedPtr[S Safe] *S
+	NamedPtr[S Sensitive] *S
 	// NamedPtrHolder is a defined pointer type to a holder.
-	NamedPtrHolder[S Safe] *Pub[S]
+	NamedPtrHolder[S Sensitive] *Pub[S]
 	// HolderField holds a defined pointer type.
-	HolderField[S Safe] struct{ F NamedPtr[S] }
+	HolderField[S Sensitive] struct{ F NamedPtr[S] }
 	// Cyclic holds itself through a pointer.
-	Cyclic[S Safe] struct {
+	Cyclic[S Sensitive] struct {
 		F S
 		P *Cyclic[S]
 	}
@@ -120,21 +120,21 @@ type (
 // Holders with their own methods, which hide the content of S.
 type (
 	// WithString has String.
-	WithString[S Safe] struct{ F *S }
+	WithString[S Sensitive] struct{ F *S }
 	// WithGoString has GoString.
-	WithGoString[S Safe] struct{ F *S }
+	WithGoString[S Sensitive] struct{ F *S }
 	// WithFormat has Format.
-	WithFormat[S Safe] struct{ F *S }
+	WithFormat[S Sensitive] struct{ F *S }
 	// WithError has Error.
-	WithError[S Safe] struct{ F *S }
+	WithError[S Sensitive] struct{ F *S }
 	// WithPtrString has String on the pointer receiver.
-	WithPtrString[S Safe] struct{ F *S }
+	WithPtrString[S Sensitive] struct{ F *S }
 	// WithPriv is like WithString but the field is unexported.
-	WithPriv[S Safe] struct{ f S }
+	WithPriv[S Sensitive] struct{ f S }
 	// WithPtrFormat has Format on the pointer receiver.
-	WithPtrFormat[S Safe] struct{ F S }
+	WithPtrFormat[S Sensitive] struct{ F S }
 	// SliceString is a slice which has String.
-	SliceString[S Safe] []*S
+	SliceString[S Sensitive] []*S
 )
 
 func (WithString[S]) String() string             { return redacted }
@@ -153,7 +153,7 @@ type Shape struct {
 	Value any
 }
 
-// EmbShapes returns the shapes which embed a safe type.
+// EmbShapes returns the shapes which embed a sensitive type.
 func EmbShapes() []Shape {
 	box := Make[Box]()
 	return []Shape{
@@ -164,8 +164,8 @@ func EmbShapes() []Shape {
 	}
 }
 
-// Shapes returns the shapes of the safe type named name.
-func Shapes[S Safe](name string) []Shape {
+// Shapes returns the shapes of the sensitive type named name.
+func Shapes[S Sensitive](name string) []Shape {
 	s := func() S { return Make[S]() }
 	ptr := func() *S { v := s(); return &v }
 	ptrPtr := func() **S { p := ptr(); return &p }
